@@ -107,7 +107,7 @@ function vueBudget() {
   <p><button class="s w" data-ajouter>Ajouter une dépense fixe</button></p>`;
 }
 function connexion(t) {
-  $('#titre').textContent = 'Factures'; $('nav').hidden = $('#actualiser').hidden = $('#reglages').hidden = true;
+  $('#titre').textContent = 'Budget Famille'; $('nav').hidden = $('#actualiser').hidden = $('#reglages').hidden = true;
   vue.innerHTML = `<div class="bloc"><p>${h(t || 'Colle ici le lien personnel que tu as reçu. Tu ne devras le faire qu\'une fois.')}</p><label>Lien personnel<input id="code" autocomplete="off" autocapitalize="off" spellcheck="false"></label><button class="p w" data-connexion>Ouvrir mes factures</button></div>`;
 }
 
@@ -116,7 +116,7 @@ let premierChoix = null, aChoisir = false;
 function verrouiller(i = {}) {
   code = null; etat = null; if (fiche.open) fiche.close();
   if (i.choisir) { aChoisir = true; premierChoix = null; }
-  $('#titre').textContent = 'Factures'; $('nav').hidden = $('#actualiser').hidden = $('#reglages').hidden = true;
+  $('#titre').textContent = 'Budget Famille'; $('nav').hidden = $('#actualiser').hidden = $('#reglages').hidden = true;
   const t = i.attendre ? `Trop d'erreurs. Réessaie dans ${i.attendre} minute${i.attendre > 1 ? 's' : ''}.` : i.reste ? `Code incorrect. Encore ${i.reste} essai${i.reste > 1 ? 's' : ''}.`
     : i.different ? 'Les deux codes sont différents. Choisis-en un à 4 chiffres.' : aChoisir ? premierChoix ? 'Tape-le une deuxième fois.' : 'Choisis un code à 4 chiffres. Il te sera demandé à chaque ouverture.' : 'Tape ton code à 4 chiffres.';
   vue.innerHTML = `<div class="code"><p id="aide" role="status">${t}</p><input id="pin" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off" aria-labelledby="aide"></div>`;
@@ -181,7 +181,7 @@ const installee = () => matchMedia('(display-mode: standalone)').matches || navi
 function invitation() {
   if (!installee() && /iPhone|iPad/.test(navigator.userAgent)) return "<div class=\"bloc\"><p>Pour avoir l'icône et les notifications : bouton Partager de Safari, puis « Sur l'écran d'accueil ».</p></div>";
   if (!('Notification' in window) || !('PushManager' in window)) return '';
-  if (Notification.permission === 'denied') return '<div class="bloc"><p style="margin:0">Notifications bloquées. Pour les activer : Réglages, Notifications, Factures.</p></div>';
+  if (Notification.permission === 'denied') return '<div class="bloc"><p style="margin:0">Notifications bloquées. Pour les activer : Réglages, Notifications, Budget Famille.</p></div>';
   return range.lire('push') === 'oui' && Notification.permission === 'granted' ? '' : '<div class="bloc"><p>Reçois une alerte quand une facture arrive ou doit être payée.</p><button class="p w" data-notif>Activer les notifications</button></div>';
 }
 async function activerNotifications() {
