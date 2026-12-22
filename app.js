@@ -81,8 +81,9 @@ const pourQui = x => x.pour && x.pour !== etat.pours[0] ? `<small>Pour ${x.pour 
 const nomDepense = x => x.lieu || x.cat;
 const PASTILLE = ['M', 'Ma', 'C'];
 const pastilleDe = p => { const i = etat.payeurs.indexOf(p); return `<span class="r ${i < 0 ? 'cx' : 'c' + i}" aria-hidden="true">${i < 0 ? '?' : PASTILLE[i]}</span>`; };
+const debutPeriode = () => etat.aujourdhui.slice(0, periode === 'mois' ? 7 : 4);
 function quiAPaye() {
-  const an = etat.aujourdhui.slice(0, 4), debut = periode === 'mois' ? etat.aujourdhui.slice(0, 7) : an, s = {};
+  const an = etat.aujourdhui.slice(0, 4), debut = debutPeriode(), s = {};
   const ajouter = (p, v) => { s[p || ''] = (s[p || ''] || 0) + (v || 0); };
   etat.paye.forEach(f => { if (!f.copie && (f.le || f.date || '').startsWith(debut)) ajouter(f.par, f.montant); });
   etat.depenses.forEach(x => { if (x.date.startsWith(debut)) ajouter(x.par, x.montant); });
@@ -96,12 +97,13 @@ function quiAPaye() {
 }
 const lignesPaye = () => {
   const q = recherche.toLowerCase(), tout = etat.paye.concat(etat.depenses.map(x => ({ dep: true, id: x.id, fournisseur: nomDepense(x), cat: x.cat, montant: x.montant, date: x.date, par: x.par, pour: x.pour })))
+    .concat((etat.coches || []).map(c => ({ fixe: true, fournisseur: c.nom, montant: c.montant, date: c.mois + '-01', par: c.par, pour: etat.pours[0] })))
     .sort((a, b) => (b.le || b.date || '').localeCompare(a.le || a.date || ''));
-  const l = tout.filter(f => (f.fournisseur + ' ' + (f.cat || '') + ' ' + euros(f.montant) + ' ' + (f.par || '') + ' ' + f.pour).toLowerCase().includes(q) && (!filtre || !etat.droits.repartition || (f.par || '?') === filtre));
-  return (l.length ? '<div class="liste">' + l.slice(0, limite).map(f => `<button class="l" ${f.dep ? 'data-depense' : 'data-paye'}="${h(f.id)}">${etat.droits.payeur ? pastilleDe(f.par) : ''}<span>${h(f.fournisseur)}${f.dep ? `<small>${f.cat !== f.fournisseur ? h(f.cat) + ', le' : 'Le'} ${jourCourt(f.date)}</small>` : f.le ? `<small>${f.par ? h(f.par) + ', le' : 'Payé le'} ${jourCourt(f.le)}</small>` : `<small>${f.copie ? 'Copie en double' : 'Facture du ' + jourCourt(f.date)}</small>`}${pourQui(f)}</span><span class="n">${euros(f.montant)}</span></button>`).join('') + '</div>' : '<p class="vide">Rien trouvé.</p>')
+  const l = tout.filter(f => (f.fournisseur + ' ' + (f.cat || '') + ' ' + euros(f.montant) + ' ' + (f.par || '') + ' ' + f.pour).toLowerCase().includes(q) && (!filtre || !etat.droits.repartition || ((f.par || '?') === filtre && !f.copie && (f.le || f.date || '').startsWith(debutPeriode()))));
+  return (l.length ? '<div class="liste">' + l.slice(0, limite).map(f => f.fixe ? `<div class="l">${etat.droits.repartition ? pastilleDe(f.par) : ''}<span>${h(f.fournisseur)}<small>${maj(nomMois(f.date.slice(0, 7)))}</small></span><span class="n">${euros(f.montant)}</span></div>` : `<button class="l" ${f.dep ? 'data-depense' : 'data-paye'}="${h(f.id)}">${etat.droits.payeur ? pastilleDe(f.par) : ''}<span>${h(f.fournisseur)}${f.dep ? `<small>${f.cat !== f.fournisseur ? h(f.cat) + ', le' : 'Le'} ${jourCourt(f.date)}</small>` : f.le ? `<small>${f.par ? h(f.par) + ', le' : 'Payé le'} ${jourCourt(f.le)}</small>` : `<small>${f.copie ? 'Copie en double' : 'Facture du ' + jourCourt(f.date)}</small>`}${pourQui(f)}</span><span class="n">${euros(f.montant)}</span></button>`).join('') + '</div>' : '<p class="vide">Rien trouvé.</p>')
     + (l.length > limite ? '<p><button class="s w" data-plus>Voir les suivantes</button></p>' : '');
 };
-function vuePaye() { return (etat.droits.repartition ? quiAPaye() : '<p style="margin:4px"></p>') + `<h2>${filtre && etat.droits.repartition ? (filtre === '?' ? 'Payeur pas encore noté' : 'Payé par ' + h(filtre)) : 'Tous les paiements'}</h2><input type="search" id="chercher" placeholder="Chercher un fournisseur, un prénom…" aria-label="Chercher dans les paiements" value="${h(recherche)}" style="margin:0 0 14px"><div id="lignes">${lignesPaye()}</div>`; }
+function vuePaye() { return (etat.droits.repartition ? quiAPaye() : '<p style="margin:4px"></p>') + `<h2>${filtre && etat.droits.repartition ? (filtre === '?' ? 'Payeur pas encore noté' : 'Payé par ' + h(filtre)) + (periode === 'mois' ? ' en ' + nomMois(debutPeriode()) : ' en ' + debutPeriode()) : 'Tous les paiements'}</h2><input type="search" id="chercher" placeholder="Chercher un fournisseur, un prénom…" aria-label="Chercher dans les paiements" value="${h(recherche)}" style="margin:0 0 14px"><div id="lignes">${lignesPaye()}</div>`; }
 // nMois : 0 = ce mois-ci, négatif = mois passés
 const moisBudget = () => nMois < 0 ? etat.passe[etat.passe.length + nMois] : etat.budget[nMois];
 function vueBudget() {
