@@ -31,7 +31,7 @@ async function agir(action, d, message, annuler) {
   occupe = true; $('#roue').textContent = '↻'; $('#roue').className = 'tourne';
   document.querySelectorAll('dialog button').forEach(b => b.disabled = true);
   try {
-    etat = await appeler(action, d); if (d && d.nouveauCode) code = d.nouveauCode;
+    etat = await appeler(action, d); if (d && d.nouveauCode) code = d.nouveauCode; if (etat.sansCode) code = '-';
     if (fiche.open && action !== 'etat') fiche.close();
     if (message) informer(message, annuler);
     pastille(); if (!fiche.open) dessiner();
@@ -192,7 +192,8 @@ function saisirCode(v) {
   if (premierChoix !== v) { premierChoix = null; return verrouiller({ different: true }); }
   $('#aide').textContent = 'Ouverture…'; $('#pin').disabled = true; ouvrirAvecCode({ nouveauCode: v });
 }
-async function ouvrirAvecCode(d) { if (await agir('etat', d)) aChoisir = false; else if (code || d.nouveauCode) verrouiller(); }
+async function ouvrirAvecCode(d) { if (await agir('etat', d)) aChoisir = false; else if (code || d.nouveauCode) verrouiller();
+  else if (cle && !$('#pin')) vue.innerHTML = '<p class="vide">Pas de connexion.</p><p><button class="s w" data-reessayer>Réessayer</button></p>'; }
 
 /* Fiches */
 function ouvrir(titre, corps) {
@@ -247,7 +248,8 @@ function ficheReglages() {
   const inter = (n, t, d, v) => `<label class="inter"><span>${t}<small>${d}</small></span><input type="checkbox" role="switch" name="${n}" ${v ? 'checked' : ''}></label>`;
   ouvrir('Réglages', `<p style="margin:0 0 16px;color:var(--doux)">Toi seul vois cet écran.</p>` + etat.reglages.map(r => `<h2>Ce que ${h(r.personne)} peut voir</h2>
   <div>${inter('payeur', 'Qui a payé chaque facture', 'La pastille et le nom sur chaque ligne', r.droits.payeur)}${inter('repartition', 'La répartition entre vous', 'Les totaux et la barre de couleur', r.droits.repartition)}</div>
-  <p style="margin:16px 0 0"><button type="button" class="p w" data-regler="${h(r.personne)}">Enregistrer</button></p><button type="button" class="danger" data-effacer="${h(r.personne)}">Effacer le code oublié de ${h(r.personne)}</button>`).join(''));
+  <p style="margin:16px 0 0"><button type="button" class="p w" data-regler="${h(r.personne)}">Enregistrer</button></p><button type="button" class="danger" data-effacer="${h(r.personne)}">Effacer le code oublié de ${h(r.personne)}</button>`).join('') + (etat.codes ? `<h2>Code à l'ouverture</h2><div>${etat.codes.map((c, i) => inter('code' + i, 'Demander le code à ' + h(c.personne), "À chaque ouverture et après 5 minutes d'absence", c.demander)).join('')}</div>
+  <p class="astuce">Sans code, toute personne qui tient le téléphone déverrouillé, ou qui a le lien personnel, peut voir et modifier vos finances.</p><p style="margin:12px 0 0"><button type="button" class="p w" data-codes>Enregistrer le choix du code</button></p>` : ''));
 }
 function ficheAjout() {
   ouvrir('Dépense fixe', `${champsDepense({})}<label>Fréquence<select name="freq"><option value="1">Chaque mois</option><option value="3">Tous les 3 mois, à partir de ${nomMois(etat.budget[nMois].mois)}</option><option value="12">Une fois par an, en ${MOIS[+etat.budget[nMois].mois.slice(5) - 1]}</option></select></label><button type="button" class="p w" data-creer>Ajouter au budget</button>`);
@@ -277,6 +279,7 @@ document.addEventListener('click', async e => {
   const b = e.target.closest('button'); if (!b) { if (e.target === fiche) fiche.close(); return; }
   const d = b.dataset;
   if (b.id === 'actualiser') agir('etat');
+  else if ('reessayer' in d) ouvrirAvecCode({});
   else if (b.id === 'plus') { if (etat) ficheDepense(); }
   else if (d.vite) {
     const f = etat.apayer.find(x => x.id === d.vite);
@@ -296,6 +299,7 @@ document.addEventListener('click', async e => {
   else if (d.cout) ficheCout(d.cout);
   else if (b.id === 'reglages') ficheReglages();
   else if (d.effacer) agir('effacerCode', { personne: d.effacer }, `${d.effacer} choisira un nouveau code à la prochaine ouverture`);
+  else if ('codes' in d) { const c = champs(); agir('reglerCodes', { codes: Object.fromEntries(etat.codes.map((x, i) => [x.personne, 'code' + i in c])) }, 'Choix du code enregistré'); }
   else if (d.regler) { const c = champs(); agir('regler', { personne: d.regler, droits: { payeur: 'payeur' in c, repartition: 'repartition' in c } }, 'Réglages enregistrés'); }
   else if (d.o) { onglet = d.o; if (onglet === 'budget') nMois = 0; dessiner(); scrollTo(0, 0); }
   else if (d.facture) ficheFacture(d.facture);
@@ -345,7 +349,7 @@ fiche.addEventListener('close', () => { document.body.append($('#info')); if (et
 document.addEventListener('visibilitychange', () => { 
   if (document.hidden) { cache = Date.now(); return; }
   if (!cle || !code) return;
-  if (cache && Date.now() - cache > 300000) verrouiller(); else if (!fiche.open) agir('etat');
+  if (cache && Date.now() - cache > 300000 && !(etat && etat.sansCode)) verrouiller(); else if (!fiche.open) agir('etat');
 });
 
 /* Démarrage */
