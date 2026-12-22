@@ -1,9 +1,9 @@
 'use strict';
 const $ = s => document.querySelector(s), vue = $('#vue'), fiche = $('#fiche');
 const MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
-const TITRES = { apayer: 'À payer', paye: 'Payé', budget: 'Budget' };
+const TITRES = { apayer: 'À payer', paye: 'Payé', budget: 'Budget', couts: 'Coûts' };
 const range = { lire: c => { try { return localStorage.getItem(c); } catch (e) { return null; } }, ecrire: (c, v) => { try { localStorage.setItem(c, v); } catch (e) {} } };
-let code = null, cache = 0, cle = null, etat = null, onglet = 'apayer', nMois = 0, limite = 40, occupe = false, recherche = '', periode = 'mois', filtre = null;
+let code = null, cache = 0, cle = null, etat = null, onglet = 'apayer', nMois = 0, limite = 40, occupe = false, recherche = '', periode = 'mois', filtre = null, coutPar = 'fournisseur', coutMois = true, coutDate = null, coutFiltre = '';
 
 const h = t => String(t == null ? '' : t).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const euros = v => v == null ? 'Montant ?' : v.toLocaleString('fr-BE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).replace(/[\u202f\u00a0.](?=\d{3})/g, '\u00a0') + '\u00a0€';
@@ -26,14 +26,14 @@ async function appeler(action, d) {
   if (j.erreur) throw Object.assign(new Error(j.erreur), { metier: true });
   return j;
 }
-async function agir(action, d, message) {
+async function agir(action, d, message, annuler) {
   if (occupe) return false;
   occupe = true; $('#roue').textContent = '↻'; $('#roue').className = 'tourne';
   document.querySelectorAll('dialog button').forEach(b => b.disabled = true);
   try {
     etat = await appeler(action, d); if (d && d.nouveauCode) code = d.nouveauCode;
     if (fiche.open && action !== 'etat') fiche.close();
-    if (message) informer(message);
+    if (message) informer(message, annuler);
     pastille(); if (!fiche.open) dessiner();
     return true;
   } catch (e) {
@@ -47,7 +47,11 @@ async function agir(action, d, message) {
   }
 }
 let minuterie;
-function informer(t) { const i = $('#info'); (fiche.open ? fiche : document.body).append(i); i.textContent = t; i.hidden = false; clearTimeout(minuterie); minuterie = setTimeout(() => i.hidden = true, 4500); }
+function informer(t, annuler) {
+  const i = $('#info'); (fiche.open ? fiche : document.body).append(i);
+  i.innerHTML = `<span>${h(t)}</span>${annuler ? `<button data-annuler="${h(annuler)}">Annuler</button>` : ''}`; i.hidden = false;
+  clearTimeout(minuterie); minuterie = setTimeout(() => i.hidden = true, annuler ? 8000 : 4500);
+}
 function pastille() { if (navigator.setAppBadge) (etat.apayer.length ? navigator.setAppBadge(etat.apayer.length) : navigator.clearAppBadge()).catch(() => {}); }
 
 /* Écrans */
@@ -57,7 +61,7 @@ function dessiner() {
   $('#titre').textContent = TITRES[onglet]; $('nav').hidden = $('#actualiser').hidden = false; $('#reglages').hidden = !(etat && etat.reglages);
   document.querySelectorAll('nav button').forEach(b => b.setAttribute('aria-selected', b.dataset.o === onglet));
   if (!etat) { vue.innerHTML = '<p class="vide">Chargement de vos factures…</p>'; return; }
-  vue.innerHTML = { apayer: vueAPayer, paye: vuePaye, budget: vueBudget }[onglet]();
+  vue.innerHTML = { apayer: vueAPayer, paye: vuePaye, budget: vueBudget, couts: vueCouts }[onglet]();
 }
 function delai(f) {
   if (!f.echeance) return f.enLecture ? '<small>Lecture en cours, reviens dans 15 minutes</small>' : '<small class="u">Échéance à compléter</small>';
@@ -67,17 +71,21 @@ function delai(f) {
   return `<small>Avant le ${jourCourt(f.echeance)}</small>`;
 }
 function vueAPayer() {
-  const l = etat.apayer, t = l.reduce((s, f) => s + (f.montant || 0), 0);
-  return invitation() + (l.length ? `<div class="somme"><b class="n">${euros(t)}</b><span>${l.length} facture${l.length > 1 ? 's' : ''} en attente</span></div>
-  <div class="liste">${l.map(f => `<button class="l" data-facture="${h(f.id)}"><span>${h(f.fournisseur)}${delai(f)}${f.double ? '<small class="u">Peut-être déjà payée</small>' : ''}</span><span class="n">${euros(f.montant)}</span></button>`).join('')}</div>`
+  const l = etat.apayer, u = l.filter(f => !f.copieDe), t = u.reduce((s, f) => s + (f.montant || 0), 0);
+  return invitation() + (l.length ? `<div class="somme"><b class="n">${euros(t)}</b><span>${u.length} facture${u.length > 1 ? 's' : ''} en attente${l.length > u.length ? ', sans compter les copies' : ''}</span></div>
+  <div class="liste">${l.map(f => `<div class="glisse"><button class="l ${f.copieDe ? 'fait' : ''}" data-facture="${h(f.id)}"><span>${h(f.fournisseur)}${pourQui(f)}${delai(f)}${f.double ? '<small class="u">Peut-être déjà payée</small>' : f.copieDe ? '<small class="u">En double</small>' : ''}</span><span class="n">${euros(f.montant)}</span></button><button class="vite" data-vite="${h(f.id)}">Payé<small>par ${h(etat.moi)}</small></button></div>`).join('')}</div>
+  <p class="astuce">Glisse une facture vers la gauche pour la marquer payée.</p>`
     : '<p class="vide">Rien à payer pour le moment.<br>Les nouvelles factures du dossier « A payer » arrivent ici.</p>');
 }
+const pourQui = x => x.pour && x.pour !== etat.pours[0] ? `<small>Pour ${x.pour === 'Chien' ? 'le chien' : h(x.pour)}</small>` : '';
+const nomDepense = x => x.lieu || x.cat;
 const PASTILLE = ['M', 'Ma', 'C'];
 const pastilleDe = p => { const i = etat.payeurs.indexOf(p); return `<span class="r ${i < 0 ? 'cx' : 'c' + i}" aria-hidden="true">${i < 0 ? '?' : PASTILLE[i]}</span>`; };
 function quiAPaye() {
   const an = etat.aujourdhui.slice(0, 4), debut = periode === 'mois' ? etat.aujourdhui.slice(0, 7) : an, s = {};
   const ajouter = (p, v) => { s[p || ''] = (s[p || ''] || 0) + (v || 0); };
-  etat.paye.forEach(f => { if ((f.le || f.date || '').startsWith(debut)) ajouter(f.par, f.montant); });
+  etat.paye.forEach(f => { if (!f.copie && (f.le || f.date || '').startsWith(debut)) ajouter(f.par, f.montant); });
+  etat.depenses.forEach(x => { if (x.date.startsWith(debut)) ajouter(x.par, x.montant); });
   (etat.coches || []).forEach(c => { if (c.mois.startsWith(debut)) ajouter(c.par, c.montant); });
   const total = Object.values(s).reduce((a, b) => a + b, 0), l = etat.payeurs.concat(s[''] ? [''] : []);
   const c = p => p ? 'c' + etat.payeurs.indexOf(p) : 'cx';
@@ -87,15 +95,21 @@ function quiAPaye() {
   ${l.map(p => `<button class="pers" data-filtre="${h(p || '?')}" aria-pressed="${filtre === (p || '?')}">${pastilleDe(p)}<span>${h(p || 'Pas encore noté')}</span><span class="n">${euros(s[p] || 0)}</span><small>${total ? Math.round((s[p] || 0) / total * 100) : 0} %</small></button>`).join('')}</div>`;
 }
 const lignesPaye = () => {
-  const q = recherche.toLowerCase(), l = etat.paye.filter(f => (f.fournisseur + ' ' + euros(f.montant) + ' ' + (f.par || '')).toLowerCase().includes(q) && (!filtre || !etat.droits.repartition || (f.par || '?') === filtre));
-  return (l.length ? '<div class="liste">' + l.slice(0, limite).map(f => `<button class="l" data-paye="${h(f.id)}">${etat.droits.payeur ? pastilleDe(f.par) : ''}<span>${h(f.fournisseur)}${f.le ? `<small>${f.par ? h(f.par) + ', le' : 'Payé le'} ${jourCourt(f.le)}</small>` : `<small>Facture du ${jourCourt(f.date)}</small>`}</span><span class="n">${euros(f.montant)}</span></button>`).join('') + '</div>' : '<p class="vide">Aucune facture trouvée.</p>')
+  const q = recherche.toLowerCase(), tout = etat.paye.concat(etat.depenses.map(x => ({ dep: true, id: x.id, fournisseur: nomDepense(x), cat: x.cat, montant: x.montant, date: x.date, par: x.par, pour: x.pour })))
+    .sort((a, b) => (b.le || b.date || '').localeCompare(a.le || a.date || ''));
+  const l = tout.filter(f => (f.fournisseur + ' ' + (f.cat || '') + ' ' + euros(f.montant) + ' ' + (f.par || '') + ' ' + f.pour).toLowerCase().includes(q) && (!filtre || !etat.droits.repartition || (f.par || '?') === filtre));
+  return (l.length ? '<div class="liste">' + l.slice(0, limite).map(f => `<button class="l" ${f.dep ? 'data-depense' : 'data-paye'}="${h(f.id)}">${etat.droits.payeur ? pastilleDe(f.par) : ''}<span>${h(f.fournisseur)}${f.dep ? `<small>${f.cat !== f.fournisseur ? h(f.cat) + ', le' : 'Le'} ${jourCourt(f.date)}</small>` : f.le ? `<small>${f.par ? h(f.par) + ', le' : 'Payé le'} ${jourCourt(f.le)}</small>` : `<small>${f.copie ? 'Copie en double' : 'Facture du ' + jourCourt(f.date)}</small>`}${pourQui(f)}</span><span class="n">${euros(f.montant)}</span></button>`).join('') + '</div>' : '<p class="vide">Rien trouvé.</p>')
     + (l.length > limite ? '<p><button class="s w" data-plus>Voir les suivantes</button></p>' : '');
 };
-function vuePaye() { return (etat.droits.repartition ? quiAPaye() : '<p style="margin:4px"></p>') + `<h2>${filtre && etat.droits.repartition ? (filtre === '?' ? 'Payeur pas encore noté' : 'Payé par ' + h(filtre)) : 'Toutes les factures'}</h2><input type="search" id="chercher" placeholder="Chercher un fournisseur" aria-label="Chercher un fournisseur" value="${h(recherche)}" style="margin:0 0 14px"><div id="lignes">${lignesPaye()}</div>`; }
+function vuePaye() { return (etat.droits.repartition ? quiAPaye() : '<p style="margin:4px"></p>') + `<h2>${filtre && etat.droits.repartition ? (filtre === '?' ? 'Payeur pas encore noté' : 'Payé par ' + h(filtre)) : 'Tous les paiements'}</h2><input type="search" id="chercher" placeholder="Chercher un fournisseur, un prénom…" aria-label="Chercher dans les paiements" value="${h(recherche)}" style="margin:0 0 14px"><div id="lignes">${lignesPaye()}</div>`; }
 function vueBudget() {
   const b = etat.budget, m = b[nMois], max = Math.max(...b.map(x => x.total), 1);
-  const E = { payee: 'Payé', recue: 'Facture reçue', prevue: 'Prévu', fixe: 'Dépense fixe', budget: 'Budget du mois' };
+  const E = { payee: 'Payé', recue: 'Facture reçue', prevue: 'Prévu', fixe: 'Dépense fixe', budget: 'Budget du mois', depenses: 'Déjà dépensé' };
   const ligne = l => {
+    if (l.etat === 'budget' && l.cat) {
+      const reste = l.prevu - l.regle;
+      return `<button class="l" data-regulier="${h(l.id)}"><span class="env" style="flex:1"><span><span>${h(l.nom)}</span><span class="n">${euros(l.prevu)}</span></span><span class="jauge"><i class="${reste < 0 ? 'trop' : ''}" style="width:${Math.min(100, l.regle / l.prevu * 100)}%"></i></span><small class="${reste < 0 ? 'u' : ''}">${reste < 0 ? `Dépassé de ${euros(-reste)}` : `${euros(l.regle)} dépensés, reste ${euros(reste)}`}</small></span></button>`;
+    }
     const j = l.jour ? ', le ' + parseInt(l.jour.slice(8), 10) : '';
     const c = `<span>${h(l.nom)}<small${l.etat === 'payee' ? ' class="ok"' : ''}>${E[l.etat]}${l.etat === 'payee' ? '' : j}</small></span><span class="n">${euros(l.montant)}</span>`;
     return l.id ? `<button class="l ${l.etat === 'payee' ? 'fait' : ''}" data-regulier="${h(l.id)}">${c}</button>` : `<div class="l ${l.etat === 'payee' ? 'fait' : ''}">${c}</div>`;
@@ -104,7 +118,41 @@ function vueBudget() {
   <div class="somme"><b class="n">${euros(m.reste)}</b><span>${m.paye ? `reste à payer sur ${euros(m.total)}` : 'à prévoir ce mois-ci'}</span></div>
   <div class="barres">${b.map((x, i) => `<button data-aller="${i}" class="${i === nMois ? 'a' : ''}" aria-label="${nomMois(x.mois)} : ${rond(x.total)}"><i style="height:${Math.max(3, x.total / max * 88)}px"></i>${MOIS[+x.mois.slice(5) - 1].charAt(0).toUpperCase()}</button>`).join('')}</div>
   <h2>Détail du mois</h2><div class="liste">${m.lignes.map(ligne).join('') || '<p class="vide">Rien de prévu.</p>'}</div>
-  <p><button class="s w" data-ajouter>Ajouter une dépense fixe</button></p>`;
+  <p><button class="s w" data-ajouter>Ajouter une dépense fixe</button></p><p><button class="s w" data-enveloppe>Ajouter une enveloppe</button></p>`;
+}
+
+/* Coûts : factures (à leur date), dépenses du jour et dépenses fixes cochées payées */
+function toutesDepenses() {
+  return etat.paye.filter(f => !f.copie && f.date && f.montant).map(f => ({ date: f.date, nom: f.fournisseur, pour: f.pour, montant: f.montant }))
+    .concat(etat.depenses.map(x => ({ date: x.date, nom: nomDepense(x), pour: x.pour, montant: x.montant })))
+    .concat((etat.coches || []).map(c => ({ date: c.mois + '-01', mois: true, nom: c.nom, pour: etat.pours[0], montant: c.montant })));
+}
+const moisDecale = (m, n) => { const t = +m.slice(0, 4) * 12 + +m.slice(5) - 1 + n; return Math.floor(t / 12) + '-' + String(t % 12 + 1).padStart(2, '0'); };
+const cleCout = x => coutPar === 'pour' ? x.pour : x.nom;
+function listeCouts() {
+  const s = {}, q = coutFiltre.toLowerCase();
+  toutesDepenses().filter(x => x.date.startsWith(coutDate) && cleCout(x).toLowerCase().includes(q)).forEach(x => { s[cleCout(x)] = (s[cleCout(x)] || 0) + x.montant; });
+  const l = Object.entries(s).sort((a, b) => b[1] - a[1]), t = l.reduce((a, x) => a + x[1], 0), max = l.length ? l[0][1] : 1;
+  return `<div class="somme"><b class="n">${euros(t)}</b><span>${coutMois ? 'en ' + nomMois(coutDate) : 'en ' + coutDate}${q ? ', pour cette recherche' : ''}</span></div>
+  ${l.length ? `<div class="liste">${l.map(([n, v]) => `<button class="l" data-cout="${h(n)}"><span class="env" style="flex:1"><span><span>${h(n)}</span><span class="n">${euros(v)}</span></span><span class="jauge"><i style="width:${Math.max(1, v / max * 100)}%"></i></span></span></button>`).join('')}</div>` : '<p class="vide">Aucun paiement sur cette période.</p>'}
+  <p class="astuce">Touche une ligne pour voir l'année mois par mois. Les factures comptent à leur date.</p>`;
+}
+function vueCouts() {
+  const auj = etat.aujourdhui.slice(0, coutMois ? 7 : 4);
+  if (!coutDate || coutDate.length !== auj.length) coutDate = auj;
+  const b = (c, v, t, a) => `<button data-${c}="${v}" aria-pressed="${a}">${t}</button>`;
+  return `<div class="bascule">${b('par', 'fournisseur', 'Fournisseur', coutPar === 'fournisseur')}${b('par', 'pour', 'Pour qui', coutPar === 'pour')}</div>
+  <div class="bascule">${b('duree', 'mois', 'Par mois', coutMois)}${b('duree', 'an', 'Par an', !coutMois)}</div>
+  <div class="mois"><button data-recule="-1" aria-label="Période précédente">‹</button><b>${coutMois ? maj(nomMois(coutDate)) : coutDate}</b><button data-recule="1" ${coutDate >= auj ? 'disabled' : ''} aria-label="Période suivante">›</button></div>
+  ${coutPar === 'fournisseur' ? `<input type="search" id="filtrer" placeholder="Filtrer un fournisseur" aria-label="Filtrer un fournisseur" value="${h(coutFiltre)}" style="margin:8px 0 4px">` : ''}<div id="couts">${listeCouts()}</div>`;
+}
+function ficheCout(n) {
+  const an = coutDate.slice(0, 4), l = toutesDepenses().filter(x => cleCout(x) === n && x.date.startsWith(an)).sort((a, b) => b.date.localeCompare(a.date));
+  const m = MOIS.map((x, i) => l.filter(y => +y.date.slice(5, 7) === i + 1).reduce((s, y) => s + y.montant, 0)), t = m.reduce((a, b) => a + b, 0), max = Math.max(...m, 1);
+  const nb = an === etat.aujourdhui.slice(0, 4) ? +etat.aujourdhui.slice(5, 7) : 12;
+  ouvrir(n, `<div class="somme"><b class="n">${euros(t)}</b><span>en ${an}, soit ${euros(t / nb)} par mois en moyenne</span></div>
+  <div class="barres p12" role="img" aria-label="${m.map((v, i) => MOIS[i] + ' ' + rond(v)).join(', ')}">${m.map((v, i) => `<div><i style="height:${v ? Math.max(3, v / max * 84) : 0}px"></i>${MOIS[i].charAt(0).toUpperCase()}</div>`).join('')}</div>
+  <h2>Détail</h2><div class="liste">${l.map(x => `<div class="l"><span>${x.mois ? maj(nomMois(x.date.slice(0, 7))) : jourCourt(x.date)}${coutPar === 'pour' ? `<small>${h(x.nom)}</small>` : pourQui(x)}</span><span class="n">${euros(x.montant)}</span></div>`).join('')}</div>`);
 }
 function connexion(t) {
   $('#titre').textContent = 'Budget Famille'; $('nav').hidden = $('#actualiser').hidden = $('#reglages').hidden = true;
@@ -139,30 +187,43 @@ function ficheFacture(id) {
   const f = etat.apayer.find(x => x.id === id); if (!f) return;
   const comm = f.comm && '+++' + f.comm.slice(0, 3) + '/' + f.comm.slice(3, 7) + '/' + f.comm.slice(7) + '+++';
   const copie = (n, v) => v ? `<div class="copie"><span>${n}<br><b>${h(v)}</b></span><button type="button" class="lien" data-copier="${h(v)}">Copier</button></div>` : '';
-  ouvrir(f.fournisseur, `${f.double ? '<p class="alerte">Une facture avec la même communication est déjà dans Payé. Vérifie sur le compte avant de payer.</p>' : ''}
+  ouvrir(f.fournisseur, `${f.double || f.copieDe ? `<p class="alerte">${f.double ? 'La même facture semble déjà rangée dans Payé. Vérifie sur le compte avant de payer.' : 'Cette facture est déjà dans la liste. Elle n\'est comptée qu\'une fois dans le total.'}</p><p style="margin:0 0 14px"><button type="button" class="s w" data-copie="${h(f.id)}">Retirer la copie</button></p>` : ''}
   <p style="margin:0 0 8px"><a class="lien" style="padding:0" target="_blank" rel="noopener" href="https://drive.google.com/file/d/${encodeURIComponent(f.id)}/view">Voir la facture</a></p>
   <label>Fournisseur<input name="fournisseur" value="${h(f.fournisseur)}" maxlength="60"></label>
   <div class="duo"><label>Montant (€)<input name="montant" inputmode="decimal" value="${f.montant ? f.montant.toFixed(2).replace('.', ',') : ''}"></label><label>À payer avant le<input type="date" name="echeance" value="${h(f.echeance)}"></label></div>
   <label>Date de la facture<input type="date" name="date" value="${h(f.date)}"></label>
   ${f.iban || comm ? `<div style="margin-bottom:16px">${copie('Compte', f.iban)}${copie('Communication', comm)}</div>` : ''}
-  ${choixPayeur(etat.moi)}
+  ${puces('Pour qui', 'pour', etat.pours, f.pour)}${choixPayeur(etat.moi)}
   <button type="button" class="p w" data-payer="${h(f.id)}">C'est payé</button>
   <p style="margin:10px 0 0"><button type="button" class="s w" data-corriger="${h(f.id)}">Enregistrer sans payer</button></p>
   <button type="button" class="danger" data-ignorer="${h(f.id)}">Ce n'est pas une facture</button>`);
 }
+const puces = (t, n, l, v) => `<fieldset><legend>${t}</legend><div class="puces">${l.map(x => `<label><input type="radio" name="${n}" value="${h(x)}" ${x === v ? 'checked' : ''}><span>${h(x)}</span></label>`).join('')}</div></fieldset>`;
 const choixPayeur = qui => `<fieldset><legend>Payé par</legend><div class="choix">${etat.payeurs.map(p => `<label><input type="radio" name="par" value="${h(p)}" ${p === qui ? 'checked' : ''}><span>${h(p)}</span></label>`).join('')}</div></fieldset>`;
 function fichePaye(id) {
   const f = etat.paye.find(x => x.id === id); if (!f) return;
   ouvrir(f.fournisseur, `<div class="somme"><b class="n">${euros(f.montant)}</b><span>${f.par ? `Payé par ${h(f.par)}${f.le ? ' le ' + jourCourt(f.le) : ''}<br>` : etat.droits.payeur ? 'Payeur pas encore noté<br>' : ''}Facture du ${jourCourt(f.date)}</span></div>
   <p><a class="lien" style="padding:0" target="_blank" rel="noopener" href="https://drive.google.com/file/d/${encodeURIComponent(f.id)}/view">Voir la facture</a></p>
-  ${etat.droits.payeur ? `${choixPayeur(f.par)}<button type="button" class="p w" data-attribuer="${h(f.id)}">Enregistrer le payeur</button>` : ''}
+  ${f.montant ? '' : '<label>Montant (€)<input name="montant" inputmode="decimal"></label>'}${puces('Pour qui', 'pour', etat.pours, f.pour)}${etat.droits.payeur ? choixPayeur(f.par) : ''}<button type="button" class="p w" data-completer="${h(f.id)}">Enregistrer</button>
   ${f.annulable ? `<button type="button" class="danger" data-annuler="${h(f.id)}">Remettre à payer</button>` : ''}`);
+}
+function ficheDepense(id) {
+  const x = id ? etat.depenses.find(y => y.id === id) : { par: etat.moi, pour: etat.pours[0], date: etat.aujourdhui }; if (!x) return;
+  ouvrir(id ? nomDepense(x) : 'Nouvelle dépense', `<label>Montant (€)<input class="gros" name="montant" inputmode="decimal" autocomplete="off" placeholder="0,00" value="${x.montant ? x.montant.toFixed(2).replace('.', ',') : ''}"></label>
+  ${puces('Catégorie', 'cat', etat.categories, x.cat)}${puces('Pour qui', 'pour', etat.pours, x.pour)}${id && !etat.droits.payeur ? '' : choixPayeur(x.par)}
+  <div class="duo"><label>Où ?<input name="lieu" maxlength="40" placeholder="facultatif" value="${h(x.lieu)}"></label><label>Date<input type="date" name="date" max="${etat.aujourdhui}" value="${h(x.date)}"></label></div>
+  <button type="button" class="p w" data-noter="${h(id || '')}">Enregistrer</button>${id ? `<button type="button" class="danger" data-oter="${h(id)}">Effacer cette dépense</button>` : ''}`);
+  if (!id) fiche.querySelector('.gros').focus();
+}
+function ficheEnveloppe() {
+  const prises = etat.budget[0].lignes.filter(l => l.etat === 'budget').map(l => l.cat), l = etat.categories.filter(c => !prises.includes(c));
+  ouvrir('Enveloppe du mois', `<p style="margin:0 0 14px;color:var(--doux)">Les dépenses notées avec « + » en sont déduites.</p>${puces('Catégorie', 'cat', l, l[0])}<label>Montant par mois (€)<input name="montant" inputmode="decimal"></label><button type="button" class="p w" data-creerenv>Ajouter au budget</button>`);
 }
 const champsDepense = r => `<label>Nom<input name="nom" maxlength="60" value="${h(r.nom)}"></label><div class="duo"><label>Montant (€)<input name="montant" inputmode="decimal" value="${r.montant ? r.montant.toFixed(2).replace('.', ',') : ''}"></label><label>Jour du mois<input name="jour" inputmode="numeric" placeholder="facultatif" value="${h(r.jour)}"></label></div>`;
 function ficheRegulier(id) {
   const r = etat.reguliers.find(x => x.id === id), m = etat.budget[nMois]; if (!r) return;
   const fait = m.lignes.some(l => l.id === id && l.etat === 'payee');
-  ouvrir(r.nom, `${champsDepense(r)}<p class="somme" style="margin-top:0"><span>${r.mois.length ? 'Revient en ' + r.mois.map(x => MOIS[x - 1]).join(', ') : 'Revient chaque mois'}${r.fin ? " jusqu'en " + nomMois(r.fin) : ''}</span></p>
+  ouvrir(r.nom, `${r.type === 'budget' ? `<input type="hidden" name="nom" value="${h(r.nom)}"><label>Montant par mois (€)<input name="montant" inputmode="decimal" value="${r.montant.toFixed(2).replace('.', ',')}"></label>` : champsDepense(r)}<p class="somme" style="margin-top:0"><span>${r.mois.length ? 'Revient en ' + r.mois.map(x => MOIS[x - 1]).join(', ') : 'Revient chaque mois'}${r.fin ? " jusqu'en " + nomMois(r.fin) : ''}</span></p>
   ${r.type === 'budget' ? '' : `${fait ? '' : choixPayeur(r.par || etat.moi)}<button type="button" class="p w" data-cocher="${h(id)}">${fait ? 'Pas encore payé en ' : 'Payé en '}${nomMois(m.mois).split(' ')[0]}</button><p style="margin:10px 0 0"></p>`}
   <button type="button" class="s w" data-modifier="${h(id)}">Enregistrer les changements</button><button type="button" class="danger" data-supprimer="${h(id)}">Retirer du budget</button>`);
 }
@@ -200,6 +261,23 @@ document.addEventListener('click', async e => {
   const b = e.target.closest('button'); if (!b) { if (e.target === fiche) fiche.close(); return; }
   const d = b.dataset;
   if (b.id === 'actualiser') agir('etat');
+  else if (b.id === 'plus') { if (etat) ficheDepense(); }
+  else if (d.vite) {
+    const f = etat.apayer.find(x => x.id === d.vite);
+    if (!f.montant || f.double || f.copieDe) { ficheFacture(d.vite); if (!f.montant) informer('Complète le montant avant de valider.'); }
+    else { b.textContent = '…'; if (!await agir('payer', { id: d.vite, par: etat.moi }, `${f.fournisseur} : payé par ${etat.moi}`, d.vite)) dessiner(); }
+  }
+  else if (d.copie) { if (b.dataset.sur) agir('retirerCopie', { id: d.copie }, 'Copie mise à la corbeille de Drive'); else { b.dataset.sur = 1; b.textContent = 'Toucher encore pour confirmer'; } }
+  else if (d.completer) agir('completer', Object.assign({ id: d.completer }, champs()), 'Enregistré');
+  else if (d.depense) ficheDepense(d.depense);
+  else if ('noter' in d) { const c = champs(); if (!c.montant) return informer('Indique un montant.'); if (!c.cat) return informer('Choisis une catégorie.'); agir('noterDepense', Object.assign({ id: d.noter }, c), 'Dépense enregistrée'); }
+  else if (d.oter) { if (b.dataset.sur) agir('effacerDepense', { id: d.oter }, 'Dépense effacée'); else { b.dataset.sur = 1; b.textContent = 'Toucher encore pour effacer'; } }
+  else if ('enveloppe' in d) ficheEnveloppe();
+  else if ('creerenv' in d) { const c = champs(); agir('ajouterDepense', { cat: c.cat, montant: c.montant }, 'Enveloppe ajoutée'); }
+  else if (d.par) { coutPar = d.par; coutFiltre = ''; dessiner(); }
+  else if (d.duree) { const m = d.duree === 'mois'; if (m !== coutMois) { coutMois = m; coutDate = m ? (coutDate === etat.aujourdhui.slice(0, 4) ? etat.aujourdhui.slice(0, 7) : coutDate + '-12') : coutDate.slice(0, 4); } dessiner(); }
+  else if (d.recule) { coutDate = coutMois ? moisDecale(coutDate, +d.recule) : String(+coutDate + +d.recule); dessiner(); }
+  else if (d.cout) ficheCout(d.cout);
   else if (b.id === 'reglages') ficheReglages();
   else if (d.effacer) agir('effacerCode', { personne: d.effacer }, `${d.effacer} choisira un nouveau code à la prochaine ouverture`);
   else if (d.regler) { const c = champs(); agir('regler', { personne: d.regler, droits: { payeur: 'payeur' in c, repartition: 'repartition' in c } }, 'Réglages enregistrés'); }
@@ -218,15 +296,14 @@ document.addEventListener('click', async e => {
     const c = champs(); if (!c.par) return informer('Choisis qui a payé.');
     const f = etat.apayer.find(x => x.id === d.payer), m = v => parseFloat(String(v).replace(/[ €]/g, '').replace(',', '.'));
     if (!(m(c.montant) > 0) || !c.fournisseur.trim()) return informer('Complète le fournisseur et le montant.');
-    const change = c.fournisseur !== f.fournisseur || m(c.montant) !== f.montant || (c.echeance || null) !== (f.echeance || null) || (c.date || null) !== (f.date || null);
+    const change = c.fournisseur !== f.fournisseur || m(c.montant) !== f.montant || (c.echeance || null) !== (f.echeance || null) || (c.date || null) !== (f.date || null) || c.pour !== f.pour;
     if (change) { try { b.disabled = true; b.textContent = 'Enregistrement…'; await appeler('corriger', Object.assign({ id: d.payer }, c)); } catch (x) { b.disabled = false; b.textContent = "C'est payé"; return informer(x.metier ? x.message : 'Pas de connexion. Réessaie.'); } }
-    if (!await agir('payer', { id: d.payer, par: c.par }, c.fournisseur + ' : rangée dans Payé')) b.textContent = "C'est payé";
+    if (!await agir('payer', { id: d.payer, par: c.par }, c.fournisseur + ' : rangée dans Payé', d.payer)) b.textContent = "C'est payé";
   }
   else if (d.corriger) agir('corriger', Object.assign({ id: d.corriger }, champs()), 'Enregistré');
   else if (d.ignorer) agir('ignorer', { id: d.ignorer }, "Retirée de la liste. Le fichier reste dans le dossier.");
   else if (d.annuler) agir('annuler', { id: d.annuler }, 'Remise à payer');
   else if (d.cocher) agir('cocher', { id: d.cocher, mois: etat.budget[nMois].mois, par: champs().par });
-  else if (d.attribuer) { const p = champs().par; if (p) agir('attribuer', { id: d.attribuer, par: p }, 'Enregistré'); else informer('Choisis qui a payé.'); }
   else if (d.periode) { periode = d.periode; dessiner(); }
   else if (d.filtre) { filtre = filtre === d.filtre ? null : d.filtre; limite = 40; dessiner(); }
   else if (d.modifier) agir('modifierDepense', Object.assign({ id: d.modifier }, champs()), 'Enregistré');
@@ -244,6 +321,7 @@ document.addEventListener('change', e => {
 });
 document.addEventListener('input', e => {
   if (e.target.id === 'pin') { const v = e.target.value = e.target.value.replace(/\D/g, ''); if (v.length === 4) saisirCode(v); return; }
+  if (e.target.id === 'filtrer') { coutFiltre = e.target.value; $('#couts').innerHTML = listeCouts(); return; }
   if (e.target.id === 'chercher') { recherche = e.target.value; limite = 40; $('#lignes').innerHTML = lignesPaye(); } });
 document.addEventListener('submit', e => { if (!e.submitter || e.submitter.value !== 'fermer') e.preventDefault(); });
 document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('dialog input')) { e.preventDefault(); e.target.blur(); } });

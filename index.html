@@ -41,6 +41,17 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid var(-
 .p.w,.s.w{width:100%}.s{background:var(--pale);color:var(--accent);border-radius:12px;padding:0 16px;font-weight:600;min-height:50px}
 .danger{color:var(--urgent);width:100%}
 .alerte{background:var(--urgent-p);color:var(--urgent);border-radius:12px;padding:12px 14px;margin:0 0 14px}
+.glisse{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior-x:contain}.glisse::-webkit-scrollbar{display:none}.glisse+.glisse{border-top:1px solid var(--trait)}
+.glisse .l{flex:0 0 100%;scroll-snap-align:start}.vite{flex:0 0 112px;scroll-snap-align:end;background:var(--ok);color:var(--pt);font-weight:700;line-height:1.2}.vite small{display:block;font-weight:400;font-size:13px}
+.astuce{color:var(--doux);font-size:14px;margin:10px 4px;text-align:center}
+.jauge{display:block;height:7px;border-radius:4px;background:var(--trait);margin:7px 0 3px;overflow:hidden}.jauge i{display:block;height:100%;border-radius:4px;background:var(--accent)}.jauge .trop{background:var(--urgent)}
+.env{display:block}.env>span{display:flex;justify-content:space-between;gap:12px}
+.gros{font-size:34px;font-weight:700;min-height:64px;text-align:center;letter-spacing:-.02em}
+.puces{display:flex;flex-wrap:wrap;gap:8px}.puces label{margin:0;position:relative}.puces input{position:absolute;opacity:0;margin:0;width:100%;height:100%;min-height:0}
+.puces span{display:flex;align-items:center;min-height:44px;padding:0 14px;border:1px solid var(--trait);border-radius:22px;background:var(--carte);color:var(--encre);font-size:16px}
+.puces input:checked+span{background:var(--accent);border-color:var(--accent);color:var(--accent-t);font-weight:600}.puces input:focus-visible+span{outline:3px solid var(--accent);outline-offset:2px}
+.barres.p12{height:110px}.barres.p12 div{flex:1;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:4px;font-size:12px;color:var(--doux)}.barres.p12 i{opacity:1}
+#info button{color:inherit;font-weight:700;text-decoration:underline;padding:0 0 0 14px;min-height:32px}
 .mois{display:flex;align-items:center;justify-content:space-between;margin-top:4px}.mois b{font-size:19px}.mois button{width:52px;font-size:26px;color:var(--accent)}.mois button:disabled{opacity:.25}
 .barres{display:flex;align-items:flex-end;gap:5px;height:120px;margin:6px 0 4px}
 .barres button{flex:1;height:100%;min-height:0;padding:0;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:4px;font-size:12px;color:var(--doux)}
@@ -54,7 +65,8 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid var(-
 .l .r+span{flex:1}
 .vide{padding:44px 20px;text-align:center;color:var(--doux)}
 nav{position:fixed;inset:auto 0 0;background:var(--carte);border-top:1px solid var(--trait);display:flex;justify-content:center;padding-bottom:env(safe-area-inset-bottom)}
-nav button{flex:1;max-width:200px;height:62px;color:var(--doux);font-size:15px;border-top:3px solid transparent}
+nav button{flex:1;max-width:150px;height:62px;padding:0;color:var(--doux);font-size:15px;border-top:3px solid transparent}
+#plus span{display:flex;align-items:center;justify-content:center;width:50px;height:46px;margin:auto;border-radius:14px;background:var(--accent);color:var(--accent-t);font-size:32px;font-weight:400;line-height:1;padding-bottom:4px}
 nav button[aria-selected=true]{color:var(--accent);font-weight:700;border-top-color:var(--accent)}
 dialog{border:0;padding:0;margin:auto auto 0;width:100%;max-width:620px;max-height:92dvh;border-radius:18px 18px 0 0;background:var(--fond);color:var(--encre)}
 dialog::backdrop{background:#0009}
@@ -71,6 +83,7 @@ fieldset{border:0;padding:0;margin:4px 0 16px}legend{color:var(--doux);font-size
 .inter{display:flex;align-items:center;gap:14px;background:var(--carte);color:var(--encre);padding:14px 16px;margin:0;font-size:17px}.inter:first-of-type{border-radius:14px 14px 0 0}.inter:last-of-type{border-radius:0 0 14px 14px;border-top:1px solid var(--trait)}.inter span{flex:1}.inter small{display:block;color:var(--doux);font-size:14px}
 .inter input{flex:none;width:52px;height:32px;min-height:0;margin:0;padding:0;border:0;border-radius:16px;background:var(--px);position:relative}.inter input::after{content:"";position:absolute;top:3px;left:3px;width:26px;height:26px;border-radius:50%;background:#fff;transition:left .15s}.inter input:checked{background:var(--ok)}.inter input:checked::after{left:23px}
 .code{text-align:center;padding-top:9vh}.code p{color:var(--doux);margin:0 0 18px}.code input{width:190px;margin:auto;height:68px;text-align:center;font-size:34px;letter-spacing:.45em;padding-left:.7em;-webkit-text-security:disc}
+#info:not([hidden]){display:flex;align-items:center;justify-content:space-between}
 #info{position:fixed;left:16px;right:16px;bottom:calc(84px + env(safe-area-inset-bottom));max-width:588px;margin:auto;background:var(--encre);color:var(--fond);border-radius:12px;padding:12px 16px;z-index:9}
 .tourne{animation:t 1s linear infinite;display:inline-block}@keyframes t{to{transform:rotate(1turn)}}@media(prefers-reduced-motion:reduce){.tourne{animation:none;opacity:.4}}
 </style>
@@ -78,7 +91,7 @@ fieldset{border:0;padding:0;margin:4px 0 16px}legend{color:var(--doux);font-size
 <body>
 <header><h1 id="titre">À payer</h1><span style="white-space:nowrap"><button class="lien" id="reglages" hidden>Réglages</button><button class="lien" id="actualiser" aria-label="Actualiser la liste"><span id="roue">Actualiser</span></button></span></header>
 <main id="vue"></main>
-<nav role="tablist"><button role="tab" data-o="apayer">À payer</button><button role="tab" data-o="paye">Payé</button><button role="tab" data-o="budget">Budget</button></nav>
+<nav role="tablist"><button role="tab" data-o="apayer">À payer</button><button role="tab" data-o="paye">Payé</button><button id="plus" aria-label="Noter une dépense"><span aria-hidden="true">+</span></button><button role="tab" data-o="budget">Budget</button><button role="tab" data-o="couts">Coûts</button></nav>
 <dialog id="fiche"></dialog>
 <div id="info" role="status" hidden></div>
 <script src="app.js"></script>
