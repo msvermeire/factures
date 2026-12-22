@@ -1,6 +1,6 @@
 'use strict';
 // Changer VERSION à chaque mise à jour de l'écran : les téléphones remplacent alors leur copie locale.
-const VERSION = 'budget-3', FICHIERS = ['./', 'index.html', 'app.js', 'manifest.webmanifest', 'icone-180.png', 'icone-192.png'];
+const VERSION = 'budget-4', FICHIERS = ['./', 'index.html', 'app.js', 'manifest.webmanifest', 'icone-180.png', 'icone-192.png'];
 self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(VERSION).then(c => c.addAll(FICHIERS))); });
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(l => Promise.all(l.filter(n => n !== VERSION && n !== 'acces').map(n => caches.delete(n)))).then(() => self.clients.claim())));
 // Réseau d'abord, copie locale si le téléphone est hors ligne

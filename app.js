@@ -123,7 +123,8 @@ function vueBudget() {
 
 /* Coûts : factures (à leur date), dépenses du jour et dépenses fixes cochées payées */
 function toutesDepenses() {
-  return etat.paye.filter(f => !f.copie && f.date && f.montant).map(f => ({ date: f.date, nom: f.fournisseur, pour: f.pour, montant: f.montant }))
+  return etat.paye.filter(f => !f.copie && f.date && f.montant).flatMap(f => f.detail ? f.detail.map(x => ({ date: f.date, nom: x.nom + ' (' + f.fournisseur + ')', qui: x.qui, pour: x.pour, montant: x.montant }))
+    : [{ date: f.date, nom: f.fournisseur, pour: f.pour, montant: f.montant }])
     .concat(etat.depenses.map(x => ({ date: x.date, nom: nomDepense(x), pour: x.pour, montant: x.montant })))
     .concat((etat.coches || []).map(c => ({ date: c.mois + '-01', mois: true, nom: c.nom, pour: etat.pours[0], montant: c.montant })));
 }
@@ -146,13 +147,20 @@ function vueCouts() {
   <div class="mois"><button data-recule="-1" aria-label="Période précédente">‹</button><b>${coutMois ? maj(nomMois(coutDate)) : coutDate}</b><button data-recule="1" ${coutDate >= auj ? 'disabled' : ''} aria-label="Période suivante">›</button></div>
   ${coutPar === 'fournisseur' ? `<input type="search" id="filtrer" placeholder="Filtrer un fournisseur" aria-label="Filtrer un fournisseur" value="${h(coutFiltre)}" style="margin:8px 0 4px">` : ''}<div id="couts">${listeCouts()}</div>`;
 }
+// Quand la facture cite les personnes : le total de chacune sur l'année
+function parPersonne(l) {
+  const s = {}; l.forEach(x => { if (x.qui) s[x.qui] = (s[x.qui] || 0) + x.montant; });
+  const g = Object.entries(s).sort((a, b) => b[1] - a[1]);
+  return coutPar === 'fournisseur' && g.length > 1 ? `<h2>Par personne</h2><div class="liste">${g.map(([q, v]) => `<div class="l"><span>${h(q)}</span><span class="n">${euros(v)}</span></div>`).join('')}</div>` : '';
+}
+const blocDetail = f => f.detail ? `<h2>Détail de la facture</h2><div class="liste" style="margin-bottom:18px">${f.detail.map(x => `<div class="l"><span>${h(x.nom)}<small>${h(x.qui)}</small></span><span class="n">${euros(x.montant)}</span></div>`).join('')}</div>` : '';
 function ficheCout(n) {
   const an = coutDate.slice(0, 4), l = toutesDepenses().filter(x => cleCout(x) === n && x.date.startsWith(an)).sort((a, b) => b.date.localeCompare(a.date));
   const m = MOIS.map((x, i) => l.filter(y => +y.date.slice(5, 7) === i + 1).reduce((s, y) => s + y.montant, 0)), t = m.reduce((a, b) => a + b, 0), max = Math.max(...m, 1);
   const nb = an === etat.aujourdhui.slice(0, 4) ? +etat.aujourdhui.slice(5, 7) : 12;
   ouvrir(n, `<div class="somme"><b class="n">${euros(t)}</b><span>en ${an}, soit ${euros(t / nb)} par mois en moyenne</span></div>
   <div class="barres p12" role="img" aria-label="${m.map((v, i) => MOIS[i] + ' ' + rond(v)).join(', ')}">${m.map((v, i) => `<div><i style="height:${v ? Math.max(3, v / max * 84) : 0}px"></i>${MOIS[i].charAt(0).toUpperCase()}</div>`).join('')}</div>
-  <h2>Détail</h2><div class="liste">${l.map(x => `<div class="l"><span>${x.mois ? maj(nomMois(x.date.slice(0, 7))) : jourCourt(x.date)}${coutPar === 'pour' ? `<small>${h(x.nom)}</small>` : pourQui(x)}</span><span class="n">${euros(x.montant)}</span></div>`).join('')}</div>`);
+  ${parPersonne(l)}<h2>Détail</h2><div class="liste">${l.map(x => `<div class="l"><span>${x.mois ? maj(nomMois(x.date.slice(0, 7))) : jourCourt(x.date)}${coutPar === 'pour' ? `<small>${h(x.nom)}${x.qui && x.qui !== n ? ', ' + h(x.qui) : ''}</small>` : x.qui ? `<small>${h(x.qui)}</small>` : pourQui(x)}</span><span class="n">${euros(x.montant)}</span></div>`).join('')}</div>`);
 }
 function connexion(t) {
   $('#titre').textContent = 'Budget Famille'; $('nav').hidden = $('#actualiser').hidden = $('#reglages').hidden = true;
@@ -196,7 +204,7 @@ function ficheFacture(id) {
   ${puces('Pour qui', 'pour', etat.pours, f.pour)}${choixPayeur(etat.moi)}
   <button type="button" class="p w" data-payer="${h(f.id)}">C'est payé</button>
   <p style="margin:10px 0 0"><button type="button" class="s w" data-corriger="${h(f.id)}">Enregistrer sans payer</button></p>
-  <button type="button" class="danger" data-ignorer="${h(f.id)}">Ce n'est pas une facture</button>`);
+  ${blocDetail(f)}<button type="button" class="danger" data-ignorer="${h(f.id)}">Ce n'est pas une facture</button>`);
 }
 const puces = (t, n, l, v) => `<fieldset><legend>${t}</legend><div class="puces">${l.map(x => `<label><input type="radio" name="${n}" value="${h(x)}" ${x === v ? 'checked' : ''}><span>${h(x)}</span></label>`).join('')}</div></fieldset>`;
 const choixPayeur = qui => `<fieldset><legend>Payé par</legend><div class="choix">${etat.payeurs.map(p => `<label><input type="radio" name="par" value="${h(p)}" ${p === qui ? 'checked' : ''}><span>${h(p)}</span></label>`).join('')}</div></fieldset>`;
@@ -204,7 +212,7 @@ function fichePaye(id) {
   const f = etat.paye.find(x => x.id === id); if (!f) return;
   ouvrir(f.fournisseur, `<div class="somme"><b class="n">${euros(f.montant)}</b><span>${f.par ? `Payé par ${h(f.par)}${f.le ? ' le ' + jourCourt(f.le) : ''}<br>` : etat.droits.payeur ? 'Payeur pas encore noté<br>' : ''}Facture du ${jourCourt(f.date)}</span></div>
   <p><a class="lien" style="padding:0" target="_blank" rel="noopener" href="https://drive.google.com/file/d/${encodeURIComponent(f.id)}/view">Voir la facture</a></p>
-  ${f.montant ? '' : '<label>Montant (€)<input name="montant" inputmode="decimal"></label>'}${puces('Pour qui', 'pour', etat.pours, f.pour)}${etat.droits.payeur ? choixPayeur(f.par) : ''}<button type="button" class="p w" data-completer="${h(f.id)}">Enregistrer</button>
+  ${blocDetail(f)}  ${f.montant ? '' : '<label>Montant (€)<input name="montant" inputmode="decimal"></label>'}${puces('Pour qui', 'pour', etat.pours, f.pour)}${etat.droits.payeur ? choixPayeur(f.par) : ''}<button type="button" class="p w" data-completer="${h(f.id)}">Enregistrer</button>
   ${f.annulable ? `<button type="button" class="danger" data-annuler="${h(f.id)}">Remettre à payer</button>` : ''}`);
 }
 function ficheDepense(id) {
