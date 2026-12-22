@@ -102,8 +102,14 @@ const lignesPaye = () => {
     + (l.length > limite ? '<p><button class="s w" data-plus>Voir les suivantes</button></p>' : '');
 };
 function vuePaye() { return (etat.droits.repartition ? quiAPaye() : '<p style="margin:4px"></p>') + `<h2>${filtre && etat.droits.repartition ? (filtre === '?' ? 'Payeur pas encore noté' : 'Payé par ' + h(filtre)) : 'Tous les paiements'}</h2><input type="search" id="chercher" placeholder="Chercher un fournisseur, un prénom…" aria-label="Chercher dans les paiements" value="${h(recherche)}" style="margin:0 0 14px"><div id="lignes">${lignesPaye()}</div>`; }
+// nMois : 0 = ce mois-ci, négatif = mois passés
+const moisBudget = () => nMois < 0 ? etat.passe[etat.passe.length + nMois] : etat.budget[nMois];
 function vueBudget() {
-  const b = etat.budget, m = b[nMois], max = Math.max(...b.map(x => x.total), 1);
+  const np = (etat.passe || []).length; if (nMois < -np) nMois = 0;
+  const an = nMois < 0 && etat.passe[np + nMois].mois.slice(0, 4), dernier = etat.budget.length - 1;
+  // Barres : les 12 mois à venir, ou l'année du mois passé affiché
+  const b = (an ? etat.passe.concat(etat.budget).map((x, i) => [x, i - np]).filter(x => x[0].mois.startsWith(an)) : etat.budget.map((x, i) => [x, i]));
+  const m = moisBudget(), max = Math.max(...b.map(x => x[0].total), 1);
   const E = { payee: 'Payé', recue: 'Facture reçue', prevue: 'Prévu', fixe: 'Dépense fixe', budget: 'Budget du mois', depenses: 'Déjà dépensé' };
   const ligne = l => {
     if (l.etat === 'budget' && l.cat) {
@@ -114,11 +120,11 @@ function vueBudget() {
     const c = `<span>${h(l.nom)}<small${l.etat === 'payee' ? ' class="ok"' : ''}>${E[l.etat]}${l.etat === 'payee' ? '' : j}</small></span><span class="n">${euros(l.montant)}</span>`;
     return l.id ? `<button class="l ${l.etat === 'payee' ? 'fait' : ''}" data-regulier="${h(l.id)}">${c}</button>` : `<div class="l ${l.etat === 'payee' ? 'fait' : ''}">${c}</div>`;
   };
-  return `<div class="mois"><button data-m="-1" ${nMois ? '' : 'disabled'} aria-label="Mois précédent">‹</button><b>${maj(nomMois(m.mois))}</b><button data-m="1" ${nMois < b.length - 1 ? '' : 'disabled'} aria-label="Mois suivant">›</button></div>
-  <div class="somme"><b class="n">${euros(m.reste)}</b><span>${m.paye ? `reste à payer sur ${euros(m.total)}` : 'à prévoir ce mois-ci'}</span></div>
-  <div class="barres">${b.map((x, i) => `<button data-aller="${i}" class="${i === nMois ? 'a' : ''}" aria-label="${nomMois(x.mois)} : ${rond(x.total)}"><i style="height:${Math.max(3, x.total / max * 88)}px"></i>${MOIS[+x.mois.slice(5) - 1].charAt(0).toUpperCase()}</button>`).join('')}</div>
+  return `<div class="mois"><button data-m="-1" ${nMois > -np ? '' : 'disabled'} aria-label="Mois précédent">‹</button><b>${maj(nomMois(m.mois))}</b><button data-m="1" ${nMois < dernier ? '' : 'disabled'} aria-label="Mois suivant">›</button></div>
+  <div class="somme"><b class="n">${euros(an && !m.reste ? m.total : m.reste)}</b><span>${an && !m.reste ? 'tout est payé' : m.paye ? `reste à payer sur ${euros(m.total)}` : 'à prévoir ce mois-ci'}</span></div>
+  <div class="barres">${b.map(([x, i]) => `<button data-aller="${i}" class="${i === nMois ? 'a' : ''}" aria-label="${nomMois(x.mois)} : ${rond(x.total)}"><i style="height:${Math.max(3, x.total / max * 88)}px"></i>${MOIS[+x.mois.slice(5) - 1].charAt(0).toUpperCase()}</button>`).join('')}</div>
   <h2>Détail du mois</h2><div class="liste">${m.lignes.map(ligne).join('') || '<p class="vide">Rien de prévu.</p>'}</div>
-  <p><button class="s w" data-ajouter>Ajouter une dépense fixe</button></p><p><button class="s w" data-enveloppe>Ajouter une enveloppe</button></p>`;
+  ${an ? '<p><button class="s w" data-aller="0">Revenir à ce mois-ci</button></p>' : '<p><button class="s w" data-ajouter>Ajouter une dépense fixe</button></p><p><button class="s w" data-enveloppe>Ajouter une enveloppe</button></p>'}`;
 }
 
 /* Coûts : factures (à leur date), dépenses du jour et dépenses fixes cochées payées */
@@ -126,7 +132,7 @@ function toutesDepenses() {
   return etat.paye.filter(f => !f.copie && f.date && f.montant).flatMap(f => f.detail ? f.detail.map(x => ({ date: f.date, nom: x.nom + ' (' + f.fournisseur + ')', qui: x.qui, pour: x.pour, montant: x.montant }))
     : [{ date: f.date, nom: f.fournisseur, pour: f.pour, montant: f.montant }])
     .concat(etat.depenses.map(x => ({ date: x.date, nom: nomDepense(x), pour: x.pour, montant: x.montant })))
-    .concat((etat.coches || []).map(c => ({ date: c.mois + '-01', mois: true, nom: c.nom, pour: etat.pours[0], montant: c.montant })));
+    .concat((etat.coches || []).filter(c => !c.horsCout).map(c => ({ date: c.mois + '-01', mois: true, nom: c.nom, pour: etat.pours[0], montant: c.montant })));
 }
 const moisDecale = (m, n) => { const t = +m.slice(0, 4) * 12 + +m.slice(5) - 1 + n; return Math.floor(t / 12) + '-' + String(t % 12 + 1).padStart(2, '0'); };
 const cleCout = x => coutPar === 'pour' ? x.pour : x.nom;
@@ -229,7 +235,7 @@ function ficheEnveloppe() {
 }
 const champsDepense = r => `<label>Nom<input name="nom" maxlength="60" value="${h(r.nom)}"></label><div class="duo"><label>Montant (€)<input name="montant" inputmode="decimal" value="${r.montant ? r.montant.toFixed(2).replace('.', ',') : ''}"></label><label>Jour du mois<input name="jour" inputmode="numeric" placeholder="facultatif" value="${h(r.jour)}"></label></div>`;
 function ficheRegulier(id) {
-  const r = etat.reguliers.find(x => x.id === id), m = etat.budget[nMois]; if (!r) return;
+  const r = etat.reguliers.find(x => x.id === id), m = moisBudget(); if (!r) return;
   const fait = m.lignes.some(l => l.id === id && l.etat === 'payee');
   ouvrir(r.nom, `${r.type === 'budget' ? `<input type="hidden" name="nom" value="${h(r.nom)}"><label>Montant par mois (€)<input name="montant" inputmode="decimal" value="${r.montant.toFixed(2).replace('.', ',')}"></label>` : champsDepense(r)}<p class="somme" style="margin-top:0"><span>${r.mois.length ? 'Revient en ' + r.mois.map(x => MOIS[x - 1]).join(', ') : 'Revient chaque mois'}${r.fin ? " jusqu'en " + nomMois(r.fin) : ''}</span></p>
   ${r.type === 'budget' ? '' : `${fait ? '' : choixPayeur(r.par || etat.moi)}<button type="button" class="p w" data-cocher="${h(id)}">${fait ? 'Pas encore payé en ' : 'Payé en '}${nomMois(m.mois).split(' ')[0]}</button><p style="margin:10px 0 0"></p>`}
@@ -311,7 +317,7 @@ document.addEventListener('click', async e => {
   else if (d.corriger) agir('corriger', Object.assign({ id: d.corriger }, champs()), 'Enregistré');
   else if (d.ignorer) agir('ignorer', { id: d.ignorer }, "Retirée de la liste. Le fichier reste dans le dossier.");
   else if (d.annuler) agir('annuler', { id: d.annuler }, 'Remise à payer');
-  else if (d.cocher) agir('cocher', { id: d.cocher, mois: etat.budget[nMois].mois, par: champs().par });
+  else if (d.cocher) agir('cocher', { id: d.cocher, mois: moisBudget().mois, par: champs().par });
   else if (d.periode) { periode = d.periode; dessiner(); }
   else if (d.filtre) { filtre = filtre === d.filtre ? null : d.filtre; limite = 40; dessiner(); }
   else if (d.modifier) agir('modifierDepense', Object.assign({ id: d.modifier }, champs()), 'Enregistré');
