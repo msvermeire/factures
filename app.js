@@ -216,6 +216,7 @@ function ficheFacture(id) {
   ${blocDetail(f)}<button type="button" class="danger" data-ignorer="${h(f.id)}">Ce n'est pas une facture</button>`);
 }
 const puces = (t, n, l, v) => `<fieldset><legend>${t}</legend><div class="puces">${l.map(x => `<label><input type="radio" name="${n}" value="${h(x)}" ${x === v ? 'checked' : ''}><span>${h(x)}</span></label>`).join('')}</div></fieldset>`;
+const menu = (t, n, l, v) => `<label>${t}<select name="${n}">${v ? '' : '<option value="" selected>Choisir…</option>'}${l.map(x => `<option ${x === v ? 'selected' : ''}>${h(x)}</option>`).join('')}</select></label>`;
 const choixPayeur = qui => `<fieldset><legend>Payé par</legend><div class="choix">${etat.payeurs.map(p => `<label><input type="radio" name="par" value="${h(p)}" ${p === qui ? 'checked' : ''}><span>${h(p)}</span></label>`).join('')}</div></fieldset>`;
 function fichePaye(id) {
   const f = etat.paye.find(x => x.id === id); if (!f) return;
@@ -227,7 +228,7 @@ function fichePaye(id) {
 function ficheDepense(id) {
   const x = id ? etat.depenses.find(y => y.id === id) : { par: etat.moi, pour: etat.pours[0], date: etat.aujourdhui }; if (!x) return;
   ouvrir(id ? nomDepense(x) : 'Nouvelle dépense', `<label>Montant (€)<input class="gros" name="montant" inputmode="decimal" autocomplete="off" placeholder="0,00" value="${x.montant ? x.montant.toFixed(2).replace('.', ',') : ''}"></label>
-  ${puces('Catégorie', 'cat', etat.categories, x.cat)}${puces('Pour qui', 'pour', etat.pours, x.pour)}${id && !etat.droits.payeur ? '' : choixPayeur(x.par)}
+  ${menu('Catégorie', 'cat', etat.categories, x.cat)}${puces('Pour qui', 'pour', etat.pours, x.pour)}${id && !etat.droits.payeur ? '' : choixPayeur(x.par)}
   <div class="duo"><label>Où ?<input name="lieu" maxlength="40" placeholder="facultatif" value="${h(x.lieu)}"></label><label>Date<input type="date" name="date" max="${etat.aujourdhui}" value="${h(x.date)}"></label></div>
   ${etat.notes ? `<label>Note<input name="note" maxlength="140" autocomplete="off" placeholder="facultatif" value="${h(x.note)}"></label>` : ''}
   <button type="button" class="p w" data-noter="${h(id || '')}">Enregistrer</button>${id ? `<button type="button" class="danger" data-oter="${h(id)}">Effacer cette dépense</button>` : ''}`);
@@ -235,7 +236,7 @@ function ficheDepense(id) {
 }
 function ficheEnveloppe() {
   const prises = etat.budget[0].lignes.filter(l => l.etat === 'budget').map(l => l.cat), l = etat.categories.filter(c => !prises.includes(c));
-  ouvrir('Enveloppe du mois', `<p style="margin:0 0 14px;color:var(--doux)">Les dépenses notées avec « + » en sont déduites.</p>${puces('Catégorie', 'cat', l, l[0])}<label>Montant par mois (€)<input name="montant" inputmode="decimal"></label><button type="button" class="p w" data-creerenv>Ajouter au budget</button>`);
+  ouvrir('Enveloppe du mois', `<p style="margin:0 0 14px;color:var(--doux)">Les dépenses notées avec « + » en sont déduites.</p>${menu('Catégorie', 'cat', l, l[0])}<label>Montant par mois (€)<input name="montant" inputmode="decimal"></label><button type="button" class="p w" data-creerenv>Ajouter au budget</button>`);
 }
 const champsDepense = r => `<label>Nom<input name="nom" maxlength="60" value="${h(r.nom)}"></label><div class="duo"><label>Montant (€)<input name="montant" inputmode="decimal" value="${r.montant ? r.montant.toFixed(2).replace('.', ',') : ''}"></label><label>Jour du mois<input name="jour" inputmode="numeric" placeholder="facultatif" value="${h(r.jour)}"></label></div>`;
 function ficheRegulier(id) {
