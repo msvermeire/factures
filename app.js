@@ -26,10 +26,25 @@ async function appeler(action, d) {
   if (j.erreur) throw Object.assign(new Error(j.erreur), { metier: true });
   return j;
 }
+// Bouton touché : il affiche aussitôt que l'enregistrement est en cours. fond : actualisation en cours, qu'un enregistrement attend
+let clique = null, fond = null, attente = false;
+const bloquer = v => document.querySelectorAll('dialog button').forEach(b => b.disabled = v);
 async function agir(action, d, message, annuler) {
-  if (occupe) return false;
+  if (attente || (occupe && (action === 'etat' || !fond))) return false;
+  const b = action !== 'etat' && clique && clique.isConnected && clique.closest('dialog') ? clique : null, avant = b && b.innerHTML;
+  if (b) { b.classList.add('attend'); b.innerHTML = `<i class="tourne">↻</i> ${/^(Enregistrer|C'est payé|Payé)/.test(b.textContent.trim()) ? 'Enregistrement…' : 'Un instant…'}`; }
+  const rendre = () => { if (b) { b.classList.remove('attend'); b.innerHTML = avant; } };
+  if (occupe) {
+    attente = true; bloquer(true); await fond; attente = false;
+    if (!etat || $('#pin')) { rendre(); bloquer(false); return false; }
+  }
+  const p = envoyer(action, d, message, annuler);
+  if (action === 'etat') { fond = p; p.then(() => { if (fond === p) fond = null; }); }
+  const ok = await p; rendre(); return ok;
+}
+async function envoyer(action, d, message, annuler) {
   occupe = true; $('#roue').textContent = '↻'; $('#roue').className = 'tourne';
-  document.querySelectorAll('dialog button').forEach(b => b.disabled = true);
+  bloquer(true);
   try {
     etat = await appeler(action, d); if (d && d.nouveauCode) code = d.nouveauCode; if (etat.sansCode) code = '-';
     if (fiche.open && action !== 'etat') fiche.close();
@@ -43,7 +58,7 @@ async function agir(action, d, message, annuler) {
     return false;
   } finally {
     occupe = false; $('#roue').textContent = 'Actualiser'; $('#roue').className = '';
-    document.querySelectorAll('dialog button').forEach(b => b.disabled = false);
+    if (!attente) bloquer(false);
   }
 }
 let minuterie;
@@ -231,7 +246,7 @@ function ficheDepense(id) {
   ${menu('Catégorie', 'cat', etat.categories, x.cat)}${puces('Pour qui', 'pour', etat.pours, x.pour)}${id && !etat.droits.payeur ? '' : choixPayeur(x.par)}
   <div class="duo"><label>Où ?<input name="lieu" maxlength="40" placeholder="facultatif" value="${h(x.lieu)}"></label><label>Date<input type="date" name="date" max="${etat.aujourdhui}" value="${h(x.date)}"></label></div>
   ${etat.notes ? `<label>Note<input name="note" maxlength="140" autocomplete="off" placeholder="facultatif" value="${h(x.note)}"></label>` : ''}
-  <button type="button" class="p w" data-noter="${h(id || '')}">Enregistrer</button>${id ? `<button type="button" class="danger" data-oter="${h(id)}">Effacer cette dépense</button>` : ''}`);
+  <button type="button" class="p w" data-noter="${h(id || '')}" data-jeton="${Date.now().toString(36) + Math.random().toString(36).slice(2, 8)}">Enregistrer</button>${id ? `<button type="button" class="danger" data-oter="${h(id)}">Effacer cette dépense</button>` : ''}`);
   if (!id) fiche.querySelector('.gros').focus();
 }
 function ficheEnveloppe() {
@@ -279,7 +294,7 @@ async function activerNotifications() {
 const champs = () => Object.fromEntries(new FormData(fiche.querySelector('form')));
 document.addEventListener('click', async e => {
   const b = e.target.closest('button'); if (!b) { if (e.target === fiche) fiche.close(); return; }
-  const d = b.dataset;
+  const d = b.dataset; clique = b;
   if (b.id === 'actualiser') agir('etat');
   else if ('reessayer' in d) ouvrirAvecCode({});
   else if (b.id === 'plus') { if (etat) ficheDepense(); }
@@ -291,7 +306,7 @@ document.addEventListener('click', async e => {
   else if (d.copie) { if (b.dataset.sur) agir('retirerCopie', { id: d.copie }, 'Copie mise à la corbeille de Drive'); else { b.dataset.sur = 1; b.textContent = 'Toucher encore pour confirmer'; } }
   else if (d.completer) agir('completer', Object.assign({ id: d.completer }, champs()), 'Enregistré');
   else if (d.depense) ficheDepense(d.depense);
-  else if ('noter' in d) { const c = champs(); if (!c.montant) return informer('Indique un montant.'); if (!c.cat) return informer('Choisis une catégorie.'); agir('noterDepense', Object.assign({ id: d.noter }, c), 'Dépense enregistrée'); }
+  else if ('noter' in d) { const c = champs(); if (!c.montant) return informer('Indique un montant.'); if (!c.cat) return informer('Choisis une catégorie.'); agir('noterDepense', Object.assign({ id: d.noter, jeton: d.jeton }, c), 'Dépense enregistrée'); }
   else if (d.oter) { if (b.dataset.sur) agir('effacerDepense', { id: d.oter }, 'Dépense effacée'); else { b.dataset.sur = 1; b.textContent = 'Toucher encore pour effacer'; } }
   else if ('enveloppe' in d) ficheEnveloppe();
   else if ('creerenv' in d) { const c = champs(); agir('ajouterDepense', { cat: c.cat, montant: c.montant }, 'Enveloppe ajoutée'); }
@@ -319,7 +334,7 @@ document.addEventListener('click', async e => {
     const f = etat.apayer.find(x => x.id === d.payer), m = v => parseFloat(String(v).replace(/[ €]/g, '').replace(',', '.'));
     if (!(m(c.montant) > 0) || !c.fournisseur.trim()) return informer('Complète le fournisseur et le montant.');
     const change = c.fournisseur !== f.fournisseur || m(c.montant) !== f.montant || (c.echeance || null) !== (f.echeance || null) || (c.date || null) !== (f.date || null) || c.pour !== f.pour;
-    if (change) { try { b.disabled = true; b.textContent = 'Enregistrement…'; await appeler('corriger', Object.assign({ id: d.payer }, c)); } catch (x) { b.disabled = false; b.textContent = "C'est payé"; return informer(x.metier ? x.message : 'Pas de connexion. Réessaie.'); } }
+    if (change) { try { b.disabled = true; b.textContent = 'Enregistrement…'; await appeler('corriger', Object.assign({ id: d.payer }, c)); b.disabled = false; b.textContent = "C'est payé"; } catch (x) { b.disabled = false; b.textContent = "C'est payé"; return informer(x.metier ? x.message : 'Pas de connexion. Réessaie.'); } }
     if (!await agir('payer', { id: d.payer, par: c.par }, c.fournisseur + ' : rangée dans Payé', d.payer)) b.textContent = "C'est payé";
   }
   else if (d.corriger) agir('corriger', Object.assign({ id: d.corriger }, champs()), 'Enregistré');
