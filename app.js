@@ -112,7 +112,7 @@ function quiAPaye() {
 }
 const lignesPaye = () => {
   const q = recherche.toLowerCase(), tout = etat.paye.concat(etat.depenses.map(x => ({ dep: true, id: x.id, fournisseur: nomDepense(x), cat: x.cat, montant: x.montant, date: x.date, par: x.par, pour: x.pour, note: x.note })))
-    .concat((etat.coches || []).map(c => ({ fixe: true, fournisseur: c.nom, montant: c.montant, date: c.mois + '-01', par: c.par, pour: etat.pours[0] })))
+    .concat((etat.coches || []).map(c => ({ fixe: true, fournisseur: c.nom, montant: c.montant, date: c.mois + '-01', par: c.par, pour: c.pour || etat.pours[0] })))
     .sort((a, b) => (b.le || b.date || '').localeCompare(a.le || a.date || ''));
   const l = tout.filter(f => (f.fournisseur + ' ' + (f.cat || '') + ' ' + euros(f.montant) + ' ' + (f.par || '') + ' ' + f.pour + ' ' + (f.note || '')).toLowerCase().includes(q) && (!filtre || !etat.droits.repartition || ((f.par || '?') === filtre && !f.copie && (f.le || f.date || '').startsWith(debutPeriode()))));
   return (l.length ? '<div class="liste">' + l.slice(0, limite).map(f => f.fixe ? `<div class="l">${etat.droits.repartition ? pastilleDe(f.par) : ''}<span>${h(f.fournisseur)}<small>${maj(nomMois(f.date.slice(0, 7)))}</small></span><span class="n">${euros(f.montant)}</span></div>` : `<button class="l" ${f.dep ? 'data-depense' : 'data-paye'}="${h(f.id)}">${etat.droits.payeur ? pastilleDe(f.par) : ''}<span>${h(f.fournisseur)}${f.dep ? `<small>${f.cat !== f.fournisseur ? h(f.cat) + ', le' : 'Le'} ${jourCourt(f.date)}</small>` : f.le ? `<small>${f.par ? h(f.par) + ', le' : 'Payé le'} ${jourCourt(f.le)}</small>` : `<small>${f.copie ? 'Copie en double' : 'Facture du ' + jourCourt(f.date)}</small>`}${pourQui(f)}${f.note ? `<small class="note">${h(f.note)}</small>` : ''}</span><span class="n">${euros(f.montant)}</span></button>`).join('') + '</div>' : '<p class="vide">Rien trouvé.</p>')
@@ -129,6 +129,10 @@ function vueBudget() {
   const m = moisBudget(), max = Math.max(...b.map(x => x[0].total), 1);
   const E = { payee: 'Payé', recue: 'Facture reçue', prevue: 'Prévu', fixe: 'Dépense fixe', budget: 'Budget du mois', depenses: 'Déjà dépensé' };
   const ligne = l => {
+    if (l.annuel) {
+      const reste = l.annuel - l.regleAn;
+      return `<button class="l" data-regulier="${h(l.id)}"><span class="env" style="flex:1"><span><span>${h(l.nom)}</span><span class="n">${euros(l.montant)}</span></span><span class="jauge"><i class="${reste < 0 ? 'trop' : ''}" style="width:${Math.min(100, l.regleAn / l.annuel * 100)}%"></i></span><small class="${reste < 0 ? 'u' : ''}">${reste < 0 ? `${l.an} : dépassé de ${euros(-reste)}` : `${l.an} : ${euros(l.regleAn)} dépensés sur ${rond(l.annuel)}`}</small></span></button>`;
+    }
     if (l.etat === 'budget' && l.cat) {
       const reste = l.prevu - l.regle;
       return `<button class="l" data-regulier="${h(l.id)}"><span class="env" style="flex:1"><span><span>${h(l.nom)}</span><span class="n">${euros(l.prevu)}</span></span><span class="jauge"><i class="${reste < 0 ? 'trop' : ''}" style="width:${Math.min(100, l.regle / l.prevu * 100)}%"></i></span><small class="${reste < 0 ? 'u' : ''}">${reste < 0 ? `Dépassé de ${euros(-reste)}` : `${euros(l.regle)} dépensés, reste ${euros(reste)}`}</small></span></button>`;
@@ -149,7 +153,7 @@ function toutesDepenses() {
   return etat.paye.filter(f => !f.copie && f.date && f.montant).flatMap(f => f.detail ? f.detail.map(x => ({ date: f.date, nom: x.nom + ' (' + f.fournisseur + ')', qui: x.qui, pour: x.pour, montant: x.montant }))
     : [{ date: f.date, nom: f.fournisseur, pour: f.pour, montant: f.montant }])
     .concat(etat.depenses.map(x => ({ date: x.date, nom: nomDepense(x), pour: x.pour, montant: x.montant })))
-    .concat((etat.coches || []).filter(c => !c.horsCout).map(c => ({ date: c.mois + '-01', mois: true, nom: c.nom, pour: etat.pours[0], montant: c.montant })));
+    .concat((etat.coches || []).filter(c => !c.horsCout).map(c => ({ date: c.mois + '-01', mois: true, nom: c.nom, pour: c.pour || etat.pours[0], montant: c.montant })));
 }
 const moisDecale = (m, n) => { const t = +m.slice(0, 4) * 12 + +m.slice(5) - 1 + n; return Math.floor(t / 12) + '-' + String(t % 12 + 1).padStart(2, '0'); };
 const cleCout = x => coutPar === 'pour' ? x.pour : x.nom;
@@ -250,14 +254,14 @@ function ficheDepense(id) {
   if (!id) fiche.querySelector('.gros').focus();
 }
 function ficheEnveloppe() {
-  const prises = etat.budget[0].lignes.filter(l => l.etat === 'budget').map(l => l.cat), l = etat.categories.filter(c => !prises.includes(c));
-  ouvrir('Enveloppe du mois', `<p style="margin:0 0 14px;color:var(--doux)">Les dépenses notées avec « + » en sont déduites.</p>${menu('Catégorie', 'cat', l, l[0])}<label>Montant par mois (€)<input name="montant" inputmode="decimal"></label><button type="button" class="p w" data-creerenv>Ajouter au budget</button>`);
+  const prises = etat.budget.flatMap(m => m.lignes).filter(l => l.etat === 'budget').map(l => l.cat), l = etat.categories.filter(c => !prises.includes(c));
+  ouvrir('Enveloppe', `<p style="margin:0 0 14px;color:var(--doux)">Les dépenses notées avec « + » en sont déduites.</p>${menu('Catégorie', 'cat', l, l[0])}${etat.annuel ? '<label>Montant (€)<input name="montant" inputmode="decimal"></label><label>Fréquence<select name="freq"><option value="1">Par mois</option><option value="12">Par an</option></select></label>' : '<label>Montant par mois (€)<input name="montant" inputmode="decimal"></label>'}<button type="button" class="p w" data-creerenv>Ajouter au budget</button>`);
 }
 const champsDepense = r => `<label>Nom<input name="nom" maxlength="60" value="${h(r.nom)}"></label><div class="duo"><label>Montant (€)<input name="montant" inputmode="decimal" value="${r.montant ? r.montant.toFixed(2).replace('.', ',') : ''}"></label><label>Jour du mois<input name="jour" inputmode="numeric" placeholder="facultatif" value="${h(r.jour)}"></label></div>`;
 function ficheRegulier(id) {
   const r = etat.reguliers.find(x => x.id === id), m = moisBudget(); if (!r) return;
   const fait = m.lignes.some(l => l.id === id && l.etat === 'payee');
-  ouvrir(r.nom, `${r.type === 'budget' ? `<input type="hidden" name="nom" value="${h(r.nom)}"><label>Montant par mois (€)<input name="montant" inputmode="decimal" value="${r.montant.toFixed(2).replace('.', ',')}"></label>` : champsDepense(r)}<p class="somme" style="margin-top:0"><span>${r.mois.length ? 'Revient en ' + r.mois.map(x => MOIS[x - 1]).join(', ') : 'Revient chaque mois'}${r.fin ? " jusqu'en " + nomMois(r.fin) : ''}</span></p>
+  ouvrir(r.nom, `${r.type === 'budget' ? `<input type="hidden" name="nom" value="${h(r.nom)}"><label>Montant par ${r.annuel ? 'an' : 'mois'} (€)<input name="montant" inputmode="decimal" value="${r.montant.toFixed(2).replace('.', ',')}"></label>` : champsDepense(r)}<p class="somme" style="margin-top:0"><span>${r.annuel ? 'Réparti sur les mois restants de l\'année' : r.mois.length ? 'Revient en ' + r.mois.map(x => MOIS[x - 1]).join(', ') : 'Revient chaque mois'}${r.fin ? " jusqu'en " + nomMois(r.fin) : ''}</span></p>
   ${r.type === 'budget' ? '' : `${fait ? '' : choixPayeur(r.par || etat.moi)}<button type="button" class="p w" data-cocher="${h(id)}">${fait ? 'Pas encore payé en ' : 'Payé en '}${nomMois(m.mois).split(' ')[0]}</button><p style="margin:10px 0 0"></p>`}
   <button type="button" class="s w" data-modifier="${h(id)}">Enregistrer les changements</button><button type="button" class="danger" data-supprimer="${h(id)}">Retirer du budget</button>`);
 }
@@ -309,7 +313,7 @@ document.addEventListener('click', async e => {
   else if ('noter' in d) { const c = champs(); if (!c.montant) return informer('Indique un montant.'); if (!c.cat) return informer('Choisis une catégorie.'); agir('noterDepense', Object.assign({ id: d.noter, jeton: d.jeton }, c), 'Dépense enregistrée'); }
   else if (d.oter) { if (b.dataset.sur) agir('effacerDepense', { id: d.oter }, 'Dépense effacée'); else { b.dataset.sur = 1; b.textContent = 'Toucher encore pour effacer'; } }
   else if ('enveloppe' in d) ficheEnveloppe();
-  else if ('creerenv' in d) { const c = champs(); agir('ajouterDepense', { cat: c.cat, montant: c.montant }, 'Enveloppe ajoutée'); }
+  else if ('creerenv' in d) { const c = champs(); agir('ajouterDepense', { cat: c.cat, montant: c.montant, annuel: c.freq === '12' }, 'Enveloppe ajoutée'); }
   else if (d.par) { coutPar = d.par; coutFiltre = ''; dessiner(); }
   else if (d.duree) { const m = d.duree === 'mois'; if (m !== coutMois) { coutMois = m; coutDate = m ? (coutDate === etat.aujourdhui.slice(0, 4) ? etat.aujourdhui.slice(0, 7) : coutDate + '-12') : coutDate.slice(0, 4); } dessiner(); }
   else if (d.recule) { coutDate = coutMois ? moisDecale(coutDate, +d.recule) : String(+coutDate + +d.recule); dessiner(); }
