@@ -93,7 +93,7 @@ function vueAPayer() {
     : '<p class="vide">Rien à payer pour le moment.<br>Les nouvelles factures du dossier « A payer » arrivent ici.</p>');
 }
 const pourQui = x => x.pour && x.pour !== etat.pours[0] ? `<small>Pour ${x.pour === 'Chien' ? 'le chien' : h(x.pour)}</small>` : '';
-const nomDepense = x => x.lieu || x.cat;
+const nomDepense = x => x.cat; // le lieu se lit en petit, il ne remplace jamais la catégorie
 const PASTILLE = ['M', 'Ma', 'C'];
 const pastilleDe = p => { const i = etat.payeurs.indexOf(p); return `<span class="r ${i < 0 ? 'cx' : 'c' + i}" aria-hidden="true">${i < 0 ? '?' : PASTILLE[i]}</span>`; };
 const debutPeriode = () => etat.aujourdhui.slice(0, periode === 'mois' ? 7 : 4);
@@ -111,11 +111,11 @@ function quiAPaye() {
   ${l.map(p => `<button class="pers" data-filtre="${h(p || '?')}" aria-pressed="${filtre === (p || '?')}">${pastilleDe(p)}<span>${h(p || 'Pas encore noté')}</span><span class="n">${euros(s[p] || 0)}</span><small>${total ? Math.round((s[p] || 0) / total * 100) : 0} %</small></button>`).join('')}</div>`;
 }
 const lignesPaye = () => {
-  const q = recherche.toLowerCase(), tout = etat.paye.concat(etat.depenses.map(x => ({ dep: true, id: x.id, fournisseur: nomDepense(x), cat: x.cat, montant: x.montant, date: x.date, par: x.par, pour: x.pour, note: x.note })))
+  const q = recherche.toLowerCase(), tout = etat.paye.concat(etat.depenses.map(x => ({ dep: true, id: x.id, fournisseur: nomDepense(x), lieu: x.lieu, montant: x.montant, date: x.date, par: x.par, pour: x.pour, note: x.note })))
     .concat((etat.coches || []).map(c => ({ fixe: true, fournisseur: c.nom, montant: c.montant, date: c.mois + '-01', par: c.par, pour: c.pour || etat.pours[0] })))
     .sort((a, b) => (b.le || b.date || '').localeCompare(a.le || a.date || ''));
-  const l = tout.filter(f => (f.fournisseur + ' ' + (f.cat || '') + ' ' + euros(f.montant) + ' ' + (f.par || '') + ' ' + f.pour + ' ' + (f.note || '')).toLowerCase().includes(q) && (!filtre || !etat.droits.repartition || ((f.par || '?') === filtre && !f.copie && (f.le || f.date || '').startsWith(debutPeriode()))));
-  return (l.length ? '<div class="liste">' + l.slice(0, limite).map(f => f.fixe ? `<div class="l">${etat.droits.repartition ? pastilleDe(f.par) : ''}<span>${h(f.fournisseur)}<small>${maj(nomMois(f.date.slice(0, 7)))}</small></span><span class="n">${euros(f.montant)}</span></div>` : `<button class="l" ${f.dep ? 'data-depense' : 'data-paye'}="${h(f.id)}">${etat.droits.payeur ? pastilleDe(f.par) : ''}<span>${h(f.fournisseur)}${f.dep ? `<small>${f.cat !== f.fournisseur ? h(f.cat) + ', le' : 'Le'} ${jourCourt(f.date)}</small>` : f.le ? `<small>${f.par ? h(f.par) + ', le' : 'Payé le'} ${jourCourt(f.le)}</small>` : `<small>${f.copie ? 'Copie en double' : 'Facture du ' + jourCourt(f.date)}</small>`}${pourQui(f)}${f.note ? `<small class="note">${h(f.note)}</small>` : ''}</span><span class="n">${euros(f.montant)}</span></button>`).join('') + '</div>' : '<p class="vide">Rien trouvé.</p>')
+  const l = tout.filter(f => (f.fournisseur + ' ' + (f.lieu || '') + ' ' + euros(f.montant) + ' ' + (f.par || '') + ' ' + f.pour + ' ' + (f.note || '')).toLowerCase().includes(q) && (!filtre || !etat.droits.repartition || ((f.par || '?') === filtre && !f.copie && (f.le || f.date || '').startsWith(debutPeriode()))));
+  return (l.length ? '<div class="liste">' + l.slice(0, limite).map(f => f.fixe ? `<div class="l">${etat.droits.repartition ? pastilleDe(f.par) : ''}<span>${h(f.fournisseur)}<small>${maj(nomMois(f.date.slice(0, 7)))}</small></span><span class="n">${euros(f.montant)}</span></div>` : `<button class="l" ${f.dep ? 'data-depense' : 'data-paye'}="${h(f.id)}">${etat.droits.payeur ? pastilleDe(f.par) : ''}<span>${h(f.fournisseur)}${f.dep ? `<small>${f.lieu ? h(f.lieu) + ', le' : 'Le'} ${jourCourt(f.date)}</small>` : f.le ? `<small>${f.par ? h(f.par) + ', le' : 'Payé le'} ${jourCourt(f.le)}</small>` : `<small>${f.copie ? 'Copie en double' : 'Facture du ' + jourCourt(f.date)}</small>`}${pourQui(f)}${f.note ? `<small class="note">${h(f.note)}</small>` : ''}</span><span class="n">${euros(f.montant)}</span></button>`).join('') + '</div>' : '<p class="vide">Rien trouvé.</p>')
     + (l.length > limite ? '<p><button class="s w" data-plus>Voir les suivantes</button></p>' : '');
 };
 function vuePaye() { return (etat.droits.repartition ? quiAPaye() : '<p style="margin:4px"></p>') + `<h2>${filtre && etat.droits.repartition ? (filtre === '?' ? 'Payeur pas encore noté' : 'Payé par ' + h(filtre)) + (periode === 'mois' ? ' en ' + nomMois(debutPeriode()) : ' en ' + debutPeriode()) : 'Tous les paiements'}</h2><input type="search" id="chercher" placeholder="Chercher un fournisseur, un prénom…" aria-label="Chercher dans les paiements" value="${h(recherche)}" style="margin:0 0 14px"><div id="lignes">${lignesPaye()}</div>`; }
@@ -153,14 +153,14 @@ function vueBudget() {
 function toutesDepenses() {
   return etat.paye.filter(f => !f.copie && f.date && f.montant).flatMap(f => f.detail ? f.detail.map(x => ({ date: f.date, nom: x.nom + ' (' + f.fournisseur + ')', qui: x.qui, pour: x.pour, montant: x.montant }))
     : [{ date: f.date, nom: f.fournisseur, pour: f.pour, montant: f.montant }])
-    .concat(etat.depenses.map(x => ({ date: x.date, nom: nomDepense(x), pour: x.pour, montant: x.montant })))
+    .concat(etat.depenses.map(x => ({ date: x.date, nom: nomDepense(x), lieu: x.lieu, pour: x.pour, montant: x.montant })))
     .concat((etat.coches || []).filter(c => !c.horsCout).map(c => ({ date: c.mois + '-01', mois: true, nom: c.nom, pour: c.pour || etat.pours[0], montant: c.montant })));
 }
 const moisDecale = (m, n) => { const t = +m.slice(0, 4) * 12 + +m.slice(5) - 1 + n; return Math.floor(t / 12) + '-' + String(t % 12 + 1).padStart(2, '0'); };
 const cleCout = x => coutPar === 'pour' ? x.pour : x.nom;
 function listeCouts() {
   const s = {}, q = coutFiltre.toLowerCase();
-  toutesDepenses().filter(x => x.date.startsWith(coutDate) && cleCout(x).toLowerCase().includes(q)).forEach(x => { s[cleCout(x)] = (s[cleCout(x)] || 0) + x.montant; });
+  toutesDepenses().filter(x => x.date.startsWith(coutDate) && (cleCout(x) + ' ' + (x.lieu || '')).toLowerCase().includes(q)).forEach(x => { s[cleCout(x)] = (s[cleCout(x)] || 0) + x.montant; });
   const l = Object.entries(s).sort((a, b) => b[1] - a[1]), t = l.reduce((a, x) => a + x[1], 0), max = l.length ? l[0][1] : 1;
   return `<div class="somme"><b class="n">${euros(t)}</b><span>${coutMois ? 'en ' + nomMois(coutDate) : 'en ' + coutDate}${q ? ', pour cette recherche' : ''}</span></div>
   ${l.length ? `<div class="liste">${l.map(([n, v]) => `<button class="l" data-cout="${h(n)}"><span class="env" style="flex:1"><span><span>${h(n)}</span><span class="n">${euros(v)}</span></span><span class="jauge"><i style="width:${Math.max(1, v / max * 100)}%"></i></span></span></button>`).join('')}</div>` : '<p class="vide">Aucun paiement sur cette période.</p>'}
@@ -170,16 +170,22 @@ function vueCouts() {
   const auj = etat.aujourdhui.slice(0, coutMois ? 7 : 4);
   if (!coutDate || coutDate.length !== auj.length) coutDate = auj;
   const b = (c, v, t, a) => `<button data-${c}="${v}" aria-pressed="${a}">${t}</button>`;
-  return `<div class="bascule">${b('par', 'fournisseur', 'Fournisseur', coutPar === 'fournisseur')}${b('par', 'pour', 'Pour qui', coutPar === 'pour')}</div>
+  return `<div class="bascule">${b('par', 'fournisseur', 'Par poste', coutPar === 'fournisseur')}${b('par', 'pour', 'Pour qui', coutPar === 'pour')}</div>
   <div class="bascule">${b('duree', 'mois', 'Par mois', coutMois)}${b('duree', 'an', 'Par an', !coutMois)}</div>
   <div class="mois"><button data-recule="-1" aria-label="Période précédente">‹</button><b>${coutMois ? maj(nomMois(coutDate)) : coutDate}</b><button data-recule="1" ${coutDate >= auj ? 'disabled' : ''} aria-label="Période suivante">›</button></div>
-  ${coutPar === 'fournisseur' ? `<input type="search" id="filtrer" placeholder="Filtrer un fournisseur" aria-label="Filtrer un fournisseur" value="${h(coutFiltre)}" style="margin:8px 0 4px">` : ''}<div id="couts">${listeCouts()}</div>`;
+  ${coutPar === 'fournisseur' ? `<input type="search" id="filtrer" placeholder="Filtrer un poste ou un commerce" aria-label="Filtrer un poste ou un commerce" value="${h(coutFiltre)}" style="margin:8px 0 4px">` : ''}<div id="couts">${listeCouts()}</div>`;
 }
 // Quand la facture cite les personnes : le total de chacune sur l'année
 function parPersonne(l) {
   const s = {}; l.forEach(x => { if (x.qui) s[x.qui] = (s[x.qui] || 0) + x.montant; });
   const g = Object.entries(s).sort((a, b) => b[1] - a[1]);
   return coutPar === 'fournisseur' && g.length > 1 ? `<h2>Par personne</h2><div class="liste">${g.map(([q, v]) => `<div class="l"><span>${h(q)}</span><span class="n">${euros(v)}</span></div>`).join('')}</div>` : '';
+}
+// Dépenses notées avec un lieu : le total de chaque commerce sur l'année
+function parLieu(l) {
+  const s = {}; l.forEach(x => { if (x.lieu) s[x.lieu] = (s[x.lieu] || 0) + x.montant; });
+  const g = Object.entries(s).sort((a, b) => b[1] - a[1]);
+  return coutPar === 'fournisseur' && g.length ? `<h2>Par commerce</h2><div class="liste">${g.map(([q, v]) => `<div class="l"><span>${h(q)}</span><span class="n">${euros(v)}</span></div>`).join('')}</div>` : '';
 }
 const blocDetail = f => f.detail ? `<h2>Détail de la facture</h2><div class="liste" style="margin-bottom:18px">${f.detail.map(x => `<div class="l"><span>${h(x.nom)}<small>${h(x.qui)}</small></span><span class="n">${euros(x.montant)}</span></div>`).join('')}</div>` : '';
 function ficheCout(n) {
@@ -188,7 +194,7 @@ function ficheCout(n) {
   const nb = an === etat.aujourdhui.slice(0, 4) ? +etat.aujourdhui.slice(5, 7) : 12;
   ouvrir(n, `<div class="somme"><b class="n">${euros(t)}</b><span>en ${an}, soit ${euros(t / nb)} par mois en moyenne</span></div>
   <div class="barres p12" role="img" aria-label="${m.map((v, i) => MOIS[i] + ' ' + rond(v)).join(', ')}">${m.map((v, i) => `<div><i style="height:${v ? Math.max(3, v / max * 84) : 0}px"></i>${MOIS[i].charAt(0).toUpperCase()}</div>`).join('')}</div>
-  ${parPersonne(l)}<h2>Détail</h2><div class="liste">${l.map(x => `<div class="l"><span>${x.mois ? maj(nomMois(x.date.slice(0, 7))) : jourCourt(x.date)}${coutPar === 'pour' ? `<small>${h(x.nom)}${x.qui && x.qui !== n ? ', ' + h(x.qui) : ''}</small>` : x.qui ? `<small>${h(x.qui)}</small>` : pourQui(x)}</span><span class="n">${euros(x.montant)}</span></div>`).join('')}</div>`);
+  ${parPersonne(l)}${parLieu(l)}<h2>Détail</h2><div class="liste">${l.map(x => `<div class="l"><span>${x.mois ? maj(nomMois(x.date.slice(0, 7))) : jourCourt(x.date)}${coutPar === 'pour' ? `<small>${h(x.nom)}${x.lieu ? ', ' + h(x.lieu) : ''}${x.qui && x.qui !== n ? ', ' + h(x.qui) : ''}</small>` : x.qui ? `<small>${h(x.qui)}</small>` : (x.lieu ? `<small>${h(x.lieu)}</small>` : '') + pourQui(x)}</span><span class="n">${euros(x.montant)}</span></div>`).join('')}</div>`);
 }
 function connexion(t) {
   $('#titre').textContent = 'Budget Famille'; $('nav').hidden = $('#actualiser').hidden = $('#reglages').hidden = true;
