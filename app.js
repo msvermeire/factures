@@ -144,6 +144,7 @@ function vueBudget() {
   return `<div class="mois"><button data-m="-1" ${nMois > -np ? '' : 'disabled'} aria-label="Mois précédent">‹</button><b>${maj(nomMois(m.mois))}</b><button data-m="1" ${nMois < dernier ? '' : 'disabled'} aria-label="Mois suivant">›</button></div>
   <div class="somme"><b class="n">${euros(an && !m.reste ? m.total : m.reste)}</b><span>${an && !m.reste ? 'tout est payé' : m.paye ? `reste à payer sur ${euros(m.total)}` : 'à prévoir ce mois-ci'}</span></div>
   <div class="barres">${b.map(([x, i]) => `<button data-aller="${i}" class="${i === nMois ? 'a' : ''}" aria-label="${nomMois(x.mois)} : ${rond(x.total)}"><i style="height:${Math.max(3, x.total / max * 88)}px"></i>${MOIS[+x.mois.slice(5) - 1].charAt(0).toUpperCase()}</button>`).join('')}</div>
+  <p class="moyenne">En moyenne <b class="n">${rond(b.reduce((t, x) => t + x[0].total, 0) / b.length)}</b> par mois${b.length > 1 ? `, ${an ? 'en ' + an : `de ${nomMois(b[0][0].mois)} à ${nomMois(b[b.length - 1][0].mois)}`}` : ''}</p>
   <h2>Détail du mois</h2><div class="liste">${m.lignes.map(ligne).join('') || '<p class="vide">Rien de prévu.</p>'}</div>
   ${an ? '<p><button class="s w" data-aller="0">Revenir à ce mois-ci</button></p>' : '<p><button class="s w" data-ajouter>Ajouter une dépense fixe</button></p><p><button class="s w" data-enveloppe>Ajouter une enveloppe</button></p>'}`;
 }
